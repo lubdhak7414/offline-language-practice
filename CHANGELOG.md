@@ -8,6 +8,11 @@ Notable changes to this project. The format follows
 
 ### Added
 
+- **More practice prompts.** The built-in set doubles to about 240 prompts,
+  with new topics such as housing, banking, family, hobbies and
+  situational interview questions. Existing prompts and your history are
+  untouched.
+
 - **Session summary.** From your second attempt in a sitting, Practice shows
   how it is going: attempts, time, average pronunciation and speaking rate
   where they were measured, and the words worth another listen most often.
