@@ -83,7 +83,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-conversation-2",
         CATEGORY_CONVERSATION,
         "small talk",
-        "A neighbour asks how your weekend was. Say:",
+        "A neighbor asks how your weekend was. Say:",
         "It was quiet, thanks. I finally caught up on sleep.",
         1,
     ),
@@ -177,7 +177,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-conversation-14",
         CATEGORY_CONVERSATION,
         "ordering",
-        "Describe your favourite meal and how it is made.",
+        "Describe your favorite meal and how it is made.",
         2,
     ),
     // ─── Conversation: shopping ─────────────────────────────────────────
@@ -469,16 +469,16 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     read(
         "builtin-conversation-51",
         CATEGORY_CONVERSATION,
-        "apologising",
-        "Apologise for being late:",
+        "apologizing",
+        "Apologize for being late:",
         "I am so sorry I am late. The traffic was much worse than I expected.",
         1,
     ),
     read(
         "builtin-conversation-52",
         CATEGORY_CONVERSATION,
-        "apologising",
-        "Apologise for a mistake at work:",
+        "apologizing",
+        "Apologize for a mistake at work:",
         "That was my mistake, and I have already started fixing it.",
         2,
     ),
@@ -503,7 +503,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         CATEGORY_CONVERSATION,
         "making plans",
         "Confirm arrangements:",
-        "So that is seven o clock at the place near the station. See you there.",
+        "So that is seven this evening at the place near the station. See you there.",
         2,
     ),
     read(
@@ -587,14 +587,14 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-conversation-66",
         CATEGORY_CONVERSATION,
         "small talk",
-        "Introduce yourself to a new neighbour. Say where you are from and what you do.",
+        "Introduce yourself to a new neighbor. Say where you are from and what you do.",
         1,
     ),
     open(
         "builtin-conversation-67",
         CATEGORY_CONVERSATION,
         "small talk",
-        "Talk about your favourite season and what you like to do during it.",
+        "Talk about your favorite season and what you like to do during it.",
         2,
     ),
     open(
@@ -649,7 +649,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-conversation-74",
         CATEGORY_CONVERSATION,
         "ordering",
-        "You are ordering takeaway by phone for your family. Say what you want and ask how long it will take.",
+        "You are ordering takeout by phone for your family. Say what you want and ask how long it will take.",
         2,
     ),
     // ─── Conversation: more shopping ────────────────────────────────────
@@ -874,7 +874,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "A colleague keeps interrupting you in meetings. Explain the problem to them calmly.",
         3,
     ),
-    // ─── Conversation: home and neighbours ──────────────────────────────
+    // ─── Conversation: home and neighbors ───────────────────────────────
     read(
         "builtin-conversation-103",
         CATEGORY_CONVERSATION,
@@ -887,7 +887,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-conversation-104",
         CATEGORY_CONVERSATION,
         "housing",
-        "Meet a new neighbour:",
+        "Meet a new neighbor:",
         "Hi, I have just moved in next door. It is nice to meet you.",
         1,
     ),
@@ -895,7 +895,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-conversation-105",
         CATEGORY_CONVERSATION,
         "housing",
-        "Ask a neighbour to keep the noise down:",
+        "Ask a neighbor to keep the noise down:",
         "Sorry to ask, but could you turn the music down a little after ten?",
         2,
     ),
@@ -950,7 +950,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-conversation-112",
         CATEGORY_CONVERSATION,
         "services",
-        "Call your bank about a charge you do not recognise. Explain what happened and what you want done.",
+        "Call your bank about a charge you do not recognize. Explain what happened and what you want done.",
         3,
     ),
     // ─── Conversation: family and celebrations ──────────────────────────
@@ -1069,11 +1069,11 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "What do you know about what we do here?",
         2,
     ),
-    // ─── Interview: experience and behavioural ──────────────────────────
+    // ─── Interview: experience and behavioral ──────────────────────────
     read(
         "builtin-interview-8",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Set up the situation in a STAR answer:",
         "Last year our team took over a project that was already behind schedule.",
         2,
@@ -1081,7 +1081,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     read(
         "builtin-interview-9",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "State your specific task:",
         "My job was to work out what was blocking us and get us back on track.",
         2,
@@ -1089,7 +1089,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     read(
         "builtin-interview-10",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Describe the action you took:",
         "I mapped out every dependency and cut the two that were not essential.",
         3,
@@ -1097,7 +1097,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     read(
         "builtin-interview-11",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Give the result with a number in it:",
         "We shipped three weeks later, and support tickets dropped by about half.",
         3,
@@ -1105,35 +1105,35 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     open(
         "builtin-interview-12",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Tell me about a time you had to deliver under a tight deadline.",
         2,
     ),
     open(
         "builtin-interview-13",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Describe a project you are proud of. What was your specific contribution?",
         2,
     ),
     open(
         "builtin-interview-14",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Tell me about a time you had to learn something quickly.",
         2,
     ),
     open(
         "builtin-interview-15",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Give an example of a decision you made with incomplete information.",
         3,
     ),
     open(
         "builtin-interview-16",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Tell me about a time you changed your mind after hearing an argument.",
         3,
     ),
@@ -1187,7 +1187,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-interview-23",
         CATEGORY_INTERVIEW,
         "failure",
-        "Own a mistake without over-apologising:",
+        "Own a mistake without over-apologizing:",
         "I misjudged how long the migration would take, and I said so early.",
         3,
     ),
@@ -1455,7 +1455,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-interview-58",
         CATEGORY_INTERVIEW,
         "closing",
-        "Summarise, in thirty seconds, why you are a good fit for this role.",
+        "Summarize, in thirty seconds, why you are a good fit for this role.",
         3,
     ),
     open(
@@ -1478,7 +1478,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         CATEGORY_INTERVIEW,
         "opening",
         "Check in at reception:",
-        "Hello, I am here for an interview at ten o clock.",
+        "Hello, I am here for an interview at ten this morning.",
         1,
     ),
     read(
@@ -1510,11 +1510,11 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "What are you good at? Give one example.",
         1,
     ),
-    // ─── Interview: more experience and behavioural ─────────────────────
+    // ─── Interview: more experience and behavioral ─────────────────────
     read(
         "builtin-interview-66",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Start an example about leadership:",
         "I was asked to lead a small group even though I was the newest member.",
         2,
@@ -1522,7 +1522,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     read(
         "builtin-interview-67",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Explain your reasoning:",
         "I chose that option because it carried the least risk and still met the deadline.",
         3,
@@ -1530,7 +1530,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     read(
         "builtin-interview-68",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Describe a quick response:",
         "When the system went down, I called the team together and shared a simple plan.",
         2,
@@ -1538,7 +1538,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     read(
         "builtin-interview-69",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Explain how you measured success:",
         "We agreed on a clear goal at the start, so it was easy to tell when we had reached it.",
         3,
@@ -1546,35 +1546,35 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     open(
         "builtin-interview-70",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Tell me about a time you went above and beyond for a customer.",
         2,
     ),
     open(
         "builtin-interview-71",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Describe a time you managed several priorities at once. How did you decide what came first?",
         2,
     ),
     open(
         "builtin-interview-72",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Tell me about a time you took the initiative without being asked.",
         3,
     ),
     open(
         "builtin-interview-73",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Describe a situation where you had to persuade people who did not want to change.",
         3,
     ),
     open(
         "builtin-interview-74",
         CATEGORY_INTERVIEW,
-        "behavioural",
+        "behavioral",
         "Give an example of a goal you set for yourself and how you reached it.",
         2,
     ),
@@ -1629,7 +1629,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-interview-81",
         CATEGORY_INTERVIEW,
         "situational",
-        "Explain how you would prioritise:",
+        "Explain how you would prioritize:",
         "First I would list everything, then I would ask which task matters most to the customer.",
         2,
     ),
@@ -1673,14 +1673,14 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-interview-87",
         CATEGORY_INTERVIEW,
         "situational",
-        "In your first week you realise the project you joined is behind schedule. What do you do?",
+        "In your first week you realize the project you joined is behind schedule. What do you do?",
         3,
     ),
     // ─── Interview: more failure, gaps and change ───────────────────────
     read(
         "builtin-interview-88",
         CATEGORY_INTERVIEW,
-        "failure",
+        "background",
         "Explain a career change:",
         "I moved into this field because I wanted work where I could see the effect of what I do.",
         3,
@@ -1688,7 +1688,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     read(
         "builtin-interview-89",
         CATEGORY_INTERVIEW,
-        "failure",
+        "background",
         "Explain a gap honestly:",
         "I took a year out to care for a family member, and I kept learning during that time.",
         2,
@@ -1696,7 +1696,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     read(
         "builtin-interview-90",
         CATEGORY_INTERVIEW,
-        "failure",
+        "growth",
         "Describe a skill you are building:",
         "At the moment I am taking an evening course to improve my writing.",
         2,
@@ -1711,7 +1711,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
     open(
         "builtin-interview-92",
         CATEGORY_INTERVIEW,
-        "failure",
+        "pressure",
         "How do you deal with stress at work?",
         2,
     ),
@@ -1795,7 +1795,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-interview-103",
         CATEGORY_INTERVIEW,
         "explaining",
-        "Summarise a result simply:",
+        "Summarize a result simply:",
         "In short, the new process saves each person about two hours every week.",
         2,
     ),
@@ -1865,7 +1865,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         "builtin-interview-112",
         CATEGORY_INTERVIEW,
         "culture",
-        "How do you stay organised when you work from home?",
+        "How do you stay organized when you work from home?",
         2,
     ),
     open(
@@ -2002,6 +2002,32 @@ mod tests {
                 "{} tokenizes to nothing",
                 p.id
             );
+        }
+    }
+
+    #[test]
+    fn every_target_can_be_matched_by_the_recogniser() {
+        // The recogniser spells words with a 26-letter vocabulary: a digit or
+        // an accented letter in a target could never be matched, so the
+        // prompt would always score as a miss. The same rule guards a user's
+        // own prompts (`practice::validate_new_prompt`). "o'clock" is also
+        // out: written "o clock" it becomes two words, and "oclock" is not one.
+        for p in BUILTIN_PROMPTS {
+            let Some(target) = p.target_text else {
+                continue;
+            };
+            for word in crate::pronounce::tokenize(target) {
+                assert!(
+                    word.chars().all(|c| c.is_ascii_uppercase() || c == '\''),
+                    "{}: {word:?} has characters the recogniser cannot produce",
+                    p.id
+                );
+                assert!(
+                    word.len() > 1 || word == "A" || word == "I",
+                    "{}: stray letter {word:?}",
+                    p.id
+                );
+            }
         }
     }
 

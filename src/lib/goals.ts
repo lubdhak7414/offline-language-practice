@@ -8,7 +8,7 @@ export const GOALS = [
   {
     id: "interview",
     label: "Job interviews",
-    detail: "Tell me about yourself, behavioural answers, salary questions.",
+    detail: "Tell me about yourself, behavioral answers, salary questions.",
   },
   {
     id: "both",
