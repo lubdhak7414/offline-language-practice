@@ -45,6 +45,13 @@ describe("globalKeyAction", () => {
     });
   });
 
+  it("g then l goes to Live", () => {
+    expect(globalKeyAction("l", ctx({ pendingGo: true }))).toEqual({
+      kind: "navigate",
+      route: "live",
+    });
+  });
+
   it("always consumes the prefix, even on a mistyped destination", () => {
     expect(globalKeyAction("q", ctx({ pendingGo: true }))).toEqual({
       kind: "cancel",

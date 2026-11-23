@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/preact";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { liveActive } from "../app/liveState";
 import { setIpc } from "../ipc/commands";
 import { createMockIpc } from "../ipc/mock";
 import { Practice } from "./Practice";
@@ -37,6 +38,7 @@ afterEach(() => {
   restore = undefined;
   peak.value = 0.3;
   started.length = 0;
+  liveActive.value = false;
 });
 
 async function recordOnce(mock: ReturnType<typeof createMockIpc>) {
@@ -70,5 +72,19 @@ describe("Practice microphone", () => {
   it("records from the microphone chosen in Settings", async () => {
     await recordOnce(createMockIpc({ preferences: { mic_device_id: "usb-mic" } }));
     expect(started).toEqual(["usb-mic"]);
+  });
+
+  it("refuses to record while a live session holds the microphone", async () => {
+    const user = userEvent.setup();
+    restore = setIpc(createMockIpc());
+    render(<Practice announce={() => {}} />);
+    await screen.findByText("Reply to a greeting:");
+    liveActive.value = true;
+    await user.click(screen.getByRole("button", { name: /^Record/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Live conversation is using the microphone. Stop the live session first",
+    );
+    expect(started).toEqual([]);
+    expect(screen.getByRole("button", { name: /^Record/ })).toBeInTheDocument();
   });
 });

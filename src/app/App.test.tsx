@@ -1,24 +1,34 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setIpc } from "../ipc/commands";
 import { createMockIpc, makeUpdate } from "../ipc/mock";
 import { goPrefix } from "../lib/globalKeys";
+import { LIVE_CONSENT_VERSION } from "../lib/live";
 import { expectNoA11yViolations } from "../test/axe";
+import { fakeLiveAudio } from "../test/fakeLiveAudio";
 import { App } from "./App";
+import { setLiveAudio } from "./liveAudio";
+import { startLive, stopLive } from "./liveSession";
+import { liveActive, liveEnabled, resetLiveState } from "./liveState";
 
 let restore: (() => void) | undefined;
 
 beforeEach(() => {
+  liveEnabled.value = false;
+  resetLiveState();
   window.location.hash = "#/practice";
   goPrefix.armed = false;
   restore = setIpc(createMockIpc());
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await stopLive();
   restore?.();
   restore = undefined;
   goPrefix.armed = false;
+  liveEnabled.value = false;
+  resetLiveState();
 });
 
 describe("App theme", () => {
@@ -139,6 +149,101 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Practice" });
     expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+});
+
+describe("App live conversation", () => {
+  const LIVE_ON = { live_enabled: true, live_consented_version: LIVE_CONSENT_VERSION };
+
+  it("has no Live nav item while live conversation is off", async () => {
+    render(<App />);
+    await screen.findByRole("navigation", { name: "Main" });
+    expect(screen.queryByRole("button", { name: "Live" })).toBeNull();
+  });
+
+  it("shows the Live nav item once it is turned on", async () => {
+    restore?.();
+    restore = setIpc(createMockIpc({ preferences: LIVE_ON }));
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Live" })).toBeInTheDocument();
+  });
+
+  it("sends #/live back to Practice while it is off", async () => {
+    window.location.hash = "#/live";
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Practice" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Live conversation" })).toBeNull();
+    expect(window.location.hash).toBe("#/practice");
+  });
+
+  it("g then l goes to Live only when it is on", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Practice" });
+    fireEvent.keyDown(document, { key: "g" });
+    fireEvent.keyDown(document, { key: "l" });
+    expect(screen.getByRole("heading", { level: 1, name: "Practice" })).toBeInTheDocument();
+
+    cleanup();
+    restore?.();
+    restore = setIpc(createMockIpc({ preferences: LIVE_ON }));
+    render(<App />);
+    await screen.findByRole("button", { name: "Live" });
+    fireEvent.keyDown(document, { key: "g" });
+    fireEvent.keyDown(document, { key: "l" });
+    expect(await screen.findByRole("heading", { level: 1, name: "Live conversation" })).toBeInTheDocument();
+  });
+
+  it("shows the banner on every route while a session runs, and Stop ends it", async () => {
+    restore?.();
+    const mock = createMockIpc({ preferences: LIVE_ON, live: { keys: ["gemini"], script: [] } });
+    restore = setIpc(mock);
+    const restoreAudio = setLiveAudio(fakeLiveAudio().audio);
+    try {
+      render(<App />);
+      await screen.findByRole("button", { name: "Live" });
+      expect(screen.queryByRole("region", { name: "Live session" })).toBeNull();
+
+      await act(async () => {
+        await startLive("conversation");
+      });
+      expect(liveActive.value).toBe(true);
+
+      for (const name of ["Practice", "Review", "Decks", "Progress", "Settings", "Live"]) {
+        fireEvent.click(screen.getByRole("button", { name }));
+        const banner = await screen.findByRole("region", { name: "Live session" });
+        expect(banner).toHaveTextContent("Live: audio is leaving this device.");
+      }
+      // One toast region still: the banner is a region, not a status.
+      expect(screen.getAllByRole("status")).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      const banner = await screen.findByRole("region", { name: "Live session" });
+      await act(async () => {
+        fireEvent.click(within(banner).getByRole("button", { name: "Stop" }));
+      });
+      await waitFor(() => expect(screen.queryByRole("region", { name: "Live session" })).toBeNull());
+      expect(mock.calls.some((c) => c.name === "liveStop")).toBe(true);
+      expect(screen.getByRole("status")).toHaveTextContent("Live session ended.");
+    } finally {
+      restoreAudio();
+    }
+  });
+
+  it("has no violations with the banner showing", async () => {
+    restore?.();
+    restore = setIpc(createMockIpc({ preferences: LIVE_ON, live: { keys: ["gemini"], script: [] } }));
+    const restoreAudio = setLiveAudio(fakeLiveAudio().audio);
+    try {
+      const { container } = render(<App />);
+      await screen.findByRole("button", { name: "Live" });
+      await act(async () => {
+        await startLive("conversation");
+      });
+      await screen.findByRole("region", { name: "Live session" });
+      await expectNoA11yViolations(container);
+    } finally {
+      restoreAudio();
+    }
   });
 });
 
