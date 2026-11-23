@@ -258,7 +258,7 @@ pub const BUILTIN_PROMPTS: &[BuiltinPrompt] = &[
         CATEGORY_CONVERSATION,
         "travel",
         "Buy a ticket:",
-        "One return ticket to the city centre, please. When is the next one?",
+        "One return ticket to the city center, please. When is the next one?",
         2,
     ),
     open(
