@@ -1,7 +1,8 @@
 # cargo-deny: advisories, licenses, duplicate crates and source origins.
 #   cargo deny --manifest-path src-tauri/Cargo.toml check
 #
-# This is a desktop app that loads model files and talks to one HTTPS host,
+# This is a desktop app that loads model files and talks to a few HTTPS hosts
+# (model downloads, update checks, and the optional live conversation),
 # so the questions worth asking are "is anything here known-vulnerable",
 # "can this be shipped under GPL-3.0-or-later", and "did a dependency quietly start
 # coming from somewhere other than crates.io".
