@@ -25,6 +25,7 @@ mod error;
 mod fluency;
 mod grammar;
 mod inference;
+mod live;
 mod paths;
 mod phonemize;
 mod portable;
