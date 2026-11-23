@@ -115,7 +115,7 @@ describe("Settings: live conversation", () => {
 
   it("Remove key clears it, and Test key runs only on click", async () => {
     const user = userEvent.setup();
-    mount({ preferences: { live_enabled: true }, live: { keys: ["gemini"], testResult: { ok: false, code: "auth" } } });
+    mount({ preferences: { live_enabled: true, live_consented_version: LIVE_CONSENT_VERSION }, live: { keys: ["gemini"], testResult: { ok: false, code: "auth" } } });
     const s = within(await section());
     await s.findByText("Key saved in your system keychain");
     expect(mock.calls.some((c) => c.name === "liveTestKey")).toBe(false);
@@ -131,7 +131,7 @@ describe("Settings: live conversation", () => {
 
   it("a passing test says the provider accepted the key", async () => {
     const user = userEvent.setup();
-    mount({ preferences: { live_enabled: true }, live: { keys: ["gemini"] } });
+    mount({ preferences: { live_enabled: true, live_consented_version: LIVE_CONSENT_VERSION }, live: { keys: ["gemini"] } });
     const s = within(await section());
     await s.findByText("Key saved in your system keychain");
     await user.click(s.getAllByRole("button", { name: "Test key" })[0] as HTMLElement);

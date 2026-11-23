@@ -255,7 +255,7 @@ export function LiveSettings(props: {
                   </button>
                   <button
                     type="button"
-                    disabled={!state?.has_key || testing !== null}
+                    disabled={!state?.has_key || !consentCurrent || testing !== null}
                     onClick={() => void testKey(p.id)}
                   >
                     Test key

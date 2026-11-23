@@ -419,11 +419,20 @@ describe("mock fidelity", () => {
   });
 
   it("liveTestKey needs a stored key and is only recorded when called", async () => {
-    const mock = createMockIpc();
+    const mock = createMockIpc({
+      preferences: { live_enabled: true, live_consented_version: LIVE_CONSENT_VERSION },
+    });
     expect(mock.calls).toEqual([]);
     await expect(mock.liveTestKey("gemini")).rejects.toMatch(/^LIVE_NO_KEY: /);
     await mock.liveSetKey("gemini", "k");
     await expect(mock.liveTestKey("gemini")).resolves.toEqual({ ok: true, code: null });
+  });
+
+  it("liveTestKey is refused while live is off or not consented (lib.rs live_test_key)", async () => {
+    const off = createMockIpc({ live: { keys: ["gemini"] } });
+    await expect(off.liveTestKey("gemini")).rejects.toMatch(/^LIVE_DISABLED: /);
+    const unconsented = createMockIpc({ preferences: { live_enabled: true }, live: { keys: ["gemini"] } });
+    await expect(unconsented.liveTestKey("gemini")).rejects.toMatch(/^LIVE_CONSENT_REQUIRED: /);
   });
 
   it("audio, interrupt and stop need the live session id (lib.rs live_send_audio)", async () => {

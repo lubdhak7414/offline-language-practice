@@ -1209,7 +1209,18 @@ export function createMockIpc(options: MockOptions = {}): MockIpc {
     },
 
     liveTestKey(provider) {
-      // Explicit click only; refuses with no key, as the backend has nothing to send.
+      // Explicit click only. lib.rs refuses unless live is on and consented
+      // (the key goes to the provider), then when there is no key to send.
+      if (!preferences.live_enabled) {
+        return refuse("liveTestKey", [provider], "LIVE_DISABLED: live conversation is turned off");
+      }
+      if (preferences.live_consented_version < LIVE_CONSENT_VERSION) {
+        return refuse(
+          "liveTestKey",
+          [provider],
+          "LIVE_CONSENT_REQUIRED: accept the live conversation notice first",
+        );
+      }
       if (!keyStorage.has(provider)) {
         return refuse("liveTestKey", [provider], "LIVE_NO_KEY: no key is saved for this provider");
       }
