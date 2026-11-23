@@ -1,6 +1,10 @@
 # Live conversation (online): implementation guide
 
-Status: design, not yet implemented. Owner decision recorded 2026-11-23.
+Status: packages A, B, C and D are merged on main; package E (documents) is
+done with this change. Spike S1 (real keys, a real microphone, a Linux desktop
+with a Secret Service provider) is still pending, so every provider detail
+marked UNVERIFIED below is still unconfirmed and nothing is released. Owner
+decision recorded 2026-11-23.
 Every repository claim below was checked against the files named in it on
 that date. Provider wire formats and prices come from provider documentation
 read on that date and are marked UNVERIFIED where a later spike must confirm
@@ -75,7 +79,7 @@ contract commit (B0). E can draft copy at once and finalise it after the spike.
 - Phase 4: E finalises wording from the S1 results. The release is the owner's
   decision (AGENTS.md rules on tags and releases apply).
 
-### Package A: Rust core (`src-tauri/src/live.rs`)
+### Package A (done): Rust core (`src-tauri/src/live.rs`)
 
 Goal: a provider-neutral session engine. It owns the socket, the hard cap and
 the idle timeout. It does not use Tauri types: events leave through a plain
@@ -215,7 +219,7 @@ Acceptance:
 - `cargo tree -e normal` shows `native-tls` and no `rustls`, `ring` or
   `aws-lc` crates (section 4).
 
-### Package B: key storage, preferences, IPC commands, mock and contract tests
+### Package B (done): key storage, preferences, IPC commands, mock and contract tests
 
 Goal: the keychain-backed key store, the five preferences, the eight commands,
 and the TypeScript contract. B0 (the contract commit) comes first, because
@@ -335,7 +339,7 @@ for the new fields.
 Acceptance: no key or socket at startup; `live_status` never returns the key;
 `contract.test.ts` passes; the three Rust checks in section 4 are green.
 
-### Package C: webview audio (`src/lib/audio/pcm.ts`, `src/app/liveCapture.ts`, `src/app/livePlayer.ts`)
+### Package C (done): webview audio (`src/lib/audio/pcm.ts`, `src/app/liveCapture.ts`, `src/app/livePlayer.ts`)
 
 Goal: streaming capture in 20 to 100 ms frames at the rate `live_start`
 returns, and gapless 24 kHz playback with flush on interruption.
@@ -407,7 +411,7 @@ Tests (vitest, pure first):
 Acceptance: `npm test` passes. `recorder.test.ts` unchanged and green. A
 headless manual check is listed in section 4.
 
-### Package D: UI (`src/routes/Live.tsx`, Settings section, consent, banner, nav)
+### Package D (done): UI (`src/routes/Live.tsx`, Settings section, consent, banner, nav)
 
 Goal: the learner can enable the feature, consent, add a key, start, watch
 the transcript, stop, and never be surprised by audio leaving the machine.
@@ -484,7 +488,12 @@ Tests:
 Acceptance: `npm test` passes; no emoji; the banner is present on every route
 while a session runs; no network call in any test that is not a Live test.
 
-### Package E: documentation (CHANGELOG, README, SECURITY, CONTRIBUTING, AGENTS.md)
+### Package E (done): documentation (CHANGELOG, README, SECURITY, CONTRIBUTING, AGENTS.md)
+
+Done 2026-11-23 for everything except `deny.toml`'s header comment, which is
+still the old "one HTTPS host" text (it lives with the code, not the
+documents). Wording that depends on provider facts stays labelled UNVERIFIED
+until spike S1.
 
 These promises are false once the feature ships, and must change in the same
 change as the feature:
@@ -733,6 +742,11 @@ named.
 
 ## 6. Where the notes and the code disagree (the code wins)
 
+Settled by the merged code (2026-11-23): items 1 to 4, 12 and 13 below are
+now facts in `Cargo.toml`, `lib.rs` and `prefs.rs`. The tree has no `rustls`,
+`aws-lc-rs`, `aws-lc-sys` or `ring` crate (checked with the anchored grep in
+AGENTS.md). Four further points the code settled are items 16 to 19 at the end.
+
 1. `tokio-tungstenite` features: the notes say `default-features=false` with
    `native-tls` only. In the crate source (0.30.0), `connect_async` exists only
    with the `connect` feature, which also enables `tokio/net`. Use
@@ -742,10 +756,13 @@ named.
    and `connect` needs `net`. Add both explicitly.
 3. The TLS invariant. The grep in AGENTS.md (`aws-lc|rustls `) still passes
    today, but `rustls-pki-types` is in the normal tree through `reqwest`
-   0.13. Use the anchored pattern in section 4.
+   0.13, and the literal `ring ` pattern now false-matches `keyring`. Use the
+   anchored pattern in section 4 (now also in AGENTS.md).
 4. `keyring` "UNVERIFIED which features build": the dependency tree of 4.2.0
-   with the default `v1` feature is now known (zbus on Linux, native APIs on
-   macOS and Windows, no rustls). It is not yet compiled in this repository.
+   with the default `v1` feature is known (zbus on Linux, native APIs on
+   macOS and Windows, no rustls). It now compiles in this repository; how it
+   behaves against a real Secret Service, Keychain or Credential Manager is
+   still for spike S0.
 5. Resampling. The notes ask whether `lib/audio/resample` generalises. It does
    not (section 2, package C).
 6. Live events. The notes suggest global events (`live-audio`, `live-state`,
@@ -787,3 +804,15 @@ named.
 15. The notes say `live_start{provider,scenario}` and do not say where the model
     comes from. This guide takes the model from preferences only, so the webview
     cannot choose an arbitrary model id.
+16. Plaintext fallback: none. Without a usable keychain the key is held in
+    memory for the run (`live_keys.rs`, `MemoryStore`), which closes
+    section 5 item 9.
+17. Gemini key transport: the session connection puts the key in a `key=`
+    query parameter (`build_request` in `live.rs`) and every error is
+    redacted. Test key sends `x-goog-api-key` as a header to a model-list URL.
+    Both remain UNVERIFIED until S1 (section 5 item 1).
+18. `live_test_key` makes an HTTPS request, so it is gated like a start
+    (enabled and consented) and is reachable only from the Test key button.
+19. Limits in the code: idle timeout 120 s, warning 60 s before the cap,
+    connect and setup timeouts 15 s, maximum minutes clamped 1 to 30 with
+    default 10, consent version 1 (`LIVE_CONSENT_VERSION`).
