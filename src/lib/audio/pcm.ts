@@ -31,7 +31,7 @@ export function floatToPcm16(input: Float32Array): Int16Array {
 }
 
 /** Signed 16-bit to float in [-1, 1] (divides by 32768, so -32768 -> -1). */
-export function pcm16ToFloat(input: Int16Array): Float32Array {
+export function pcm16ToFloat(input: Int16Array): Float32Array<ArrayBuffer> {
   const out = new Float32Array(input.length);
   for (let i = 0; i < input.length; i++) out[i] = (input[i] as number) / 32768;
   return out;

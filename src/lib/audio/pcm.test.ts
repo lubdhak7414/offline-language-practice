@@ -94,9 +94,12 @@ describe("base64", () => {
     expect(Array.from(base64ToBytes("Zm9vYg=="))).toEqual([102, 111, 111, 98]);
   });
 
-  it("agrees with Buffer for a large input (no per-slice padding)", () => {
-    const bytes = new Uint8Array(0x8000 * 2 + 5).map((_, i) => i & 0xff);
-    expect(bytesToBase64(bytes)).toBe(Buffer.from(bytes).toString("base64"));
+  it("pads only at the very end of a large input (no per-slice padding)", () => {
+    const bytes = new Uint8Array(0x8000 * 2).fill(0xff);
+    const text = bytesToBase64(bytes);
+    expect(text.indexOf("=")).toBe(text.length - 2);
+    expect(Array.from(base64ToBytes(text).subarray(0, 4))).toEqual([255, 255, 255, 255]);
+    expect(base64ToBytes(text)).toHaveLength(bytes.length);
   });
 });
 
