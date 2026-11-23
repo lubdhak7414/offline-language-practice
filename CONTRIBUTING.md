@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for looking. This is an offline English-practice app: conversation
-practice and interview practice, running entirely on the user's machine.
+practice and interview practice, running on the user's machine, with one optional online screen.
 
 ## Scope
 
@@ -11,10 +11,15 @@ finding, licensing, hashing and shipping a new model for each subsystem.
 Multi-language support is out of scope; a fork is a reasonable answer.
 
 Anything that sends user audio, transcripts or review history off the machine
-is out of scope too. The only network requests the app makes are downloading
-model files from a pinned URL and, only if the user opts in (or presses Check
-now), asking this repository's GitHub Releases for a newer version. Keep it
-that way: a new request needs the same opt-in and a SECURITY.md entry.
+is out of scope, with one exception: the optional Live conversation screen
+(docs/live-conversation.md). It is off by default, needs the user's own API
+key and a recorded consent, and sends audio only while a session runs. The
+other network requests are downloading model files from a pinned URL and,
+only if the user opts in (or presses Check now), asking this repository's
+GitHub Releases for a newer version. Keep it that way: a new request needs
+the same opt-in and a SECURITY.md entry, a new Live provider host needs both
+plus a consent version bump, and nothing may add a remote origin to the
+Content Security Policy. Network code belongs in Rust, not the web view.
 
 ## Getting set up
 
