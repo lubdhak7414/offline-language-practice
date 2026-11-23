@@ -8,6 +8,19 @@ Notable changes to this project. The format follows
 
 ### Added
 
+- **Live conversation (optional, online).** A new screen for talking with a
+  cloud speech model, Google Gemini or OpenAI, as an everyday chat or a
+  practice job interview. It is off by default: you turn it on in Settings,
+  accept a notice, and save your own API key; the provider bills you
+  directly, and a longest-session limit (default 10 minutes, 1 to 30) caps
+  every session. Audio goes to the provider only while a session runs, and a
+  banner on every screen says so. Keys are kept in your operating system's
+  keychain, or in memory for that run if none is available, and never in the
+  database, backups or diagnostics. It does not score pronunciation, and it
+  never touches your practice history, reviews or statistics. The provider
+  connection details are untested against live services until a release
+  spike. See SECURITY.md.
+
 - **More practice prompts.** The built-in set doubles to about 240 prompts,
   with new topics such as housing, banking, family, hobbies and
   situational interview questions. Your history is untouched, and a prompt's
