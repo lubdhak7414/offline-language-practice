@@ -87,6 +87,17 @@ plus its entry in `generate_handler!`), then `src/ipc/types.ts`,
 otherwise, by design. Nothing outside `src/ipc/` may call `invoke` or
 `listen`.
 
+**Built-in prompts are letters only.** A read-aloud target in
+`prompts_seed.rs` must be plain A-Z and apostrophes (write numbers and times
+as words), because the recogniser cannot produce digits or accents and the
+prompt could never match. A test enforces it. Use American spelling in the
+wording, add new ids at the end of their category, and never reuse or renumber
+one: practice history refers to prompts by id.
+
+**A new screen or state gets an accessibility check.** `src/test/axe.ts` has
+`expectNoA11yViolations(container)`; call it in the component test. After
+changing colours in `tokens.css`, run `node scripts/contrast.mjs`.
+
 **Every phase stays green without model files.** New logic belongs in pure
 modules or in-memory SQLite tests. Tests that need the network are
 `#[ignore]`d and named `network_*`; run them with `just test-net`.
