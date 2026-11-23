@@ -829,3 +829,86 @@ kbd {
   flex-basis: 100%;
   margin: 0;
 }
+
+/* ─── Live conversation (online) ──────────────────────────────────────── */
+
+/* Stays at the top of every route while audio is leaving the device. */
+.live-banner {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  color: var(--fg);
+  background: var(--bg-raised);
+  border: 2px solid var(--danger);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+.live-consent {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.live-consent h2,
+.live-consent h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+}
+
+.live-key {
+  margin: var(--space-3) 0;
+}
+.live-key input[type="password"] {
+  min-width: 16rem;
+}
+
+.live-scenario {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: var(--text-base);
+}
+
+.live-transcript {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.live-turn {
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.live-turn-user {
+  border-left: 4px solid var(--accent);
+}
+
+.live-transcript-section,
+.live-summary {
+  margin-top: var(--space-6);
+}
+
+.live-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+.live-facts dt {
+  color: var(--fg-muted);
+}
+.live-facts dd {
+  margin: 0;
+}

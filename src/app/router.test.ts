@@ -6,6 +6,7 @@ describe("parseRoute", () => {
   it("reads a known route from the hash", () => {
     expect(parseRoute("#/review")).toBe("review");
     expect(parseRoute("#decks")).toBe("decks");
+    expect(parseRoute("#/live")).toBe("live");
     expect(parseRoute("#/practice/extra/segments")).toBe("practice");
   });
 

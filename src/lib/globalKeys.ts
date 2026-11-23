@@ -57,6 +57,7 @@ const GO_TARGETS: Record<string, Route> = {
   r: "review",
   d: "decks",
   s: "progress",
+  l: "live",
   ",": "settings",
 };
 
@@ -96,6 +97,7 @@ export const KEY_HELP: Array<{ keys: string; what: string }> = [
   { keys: "G then R", what: "Go to Review" },
   { keys: "G then D", what: "Go to Decks" },
   { keys: "G then S", what: "Go to Progress" },
+  { keys: "G then L", what: "Go to Live conversation (when turned on)" },
   { keys: "G then ,", what: "Go to Settings" },
   { keys: "?", what: "Show this list" },
   { keys: "Esc", what: "Close this list" },
