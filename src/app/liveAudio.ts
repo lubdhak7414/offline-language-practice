@@ -1,21 +1,14 @@
 /**
  * The seam between the live session and the browser audio code.
  *
- * `liveCapture.ts` and `livePlayer.ts` (package C) are built separately. The
+ * `liveCapture.ts` and `livePlayer.ts` do the Web Audio work. The
  * session talks to them only through this interface, so the UI and its tests
  * do not depend on Web Audio, and tests swap in a fake with `setLiveAudio`.
  *
- * INTEGRATION (when package C lands): replace the two `unavailable` bodies in
- * `defaultAudio` with
- *
- *   import { startLiveCapture } from "./liveCapture";
- *   import { createLivePlayer } from "./livePlayer";
- *   startCapture: (opts) => startLiveCapture(opts),
- *   createPlayer: () => createLivePlayer(),
- *
- * The signatures below are the ones the guide specifies for those modules, so
- * nothing else changes.
  */
+
+import { startLiveCapture } from "./liveCapture";
+import { createLivePlayer } from "./livePlayer";
 
 export type LiveCaptureOptions = {
   /** A browser microphone id; omitted means the system default. */
@@ -42,13 +35,9 @@ export type LiveAudio = {
   createPlayer(): LivePlayer;
 };
 
-function unavailable(): never {
-  throw new Error("Live audio is not available in this build.");
-}
-
 const defaultAudio: LiveAudio = {
-  startCapture: () => Promise.reject(new Error("Live audio is not available in this build.")),
-  createPlayer: unavailable,
+  startCapture: (opts) => startLiveCapture(opts),
+  createPlayer: () => createLivePlayer(),
 };
 
 let current: LiveAudio = defaultAudio;

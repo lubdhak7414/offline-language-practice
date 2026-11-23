@@ -93,13 +93,12 @@ describe("startLive", () => {
     expect(fake.log).toEqual(["player.close"]);
   });
 
-  it("when live audio is not built in, no session is opened at all", async () => {
+  it("with the real audio seam and no microphone, the session fails cleanly", async () => {
     mock = createMockIpc(READY);
     restoreIpc = setIpc(mock);
-    // The default seam, as shipped before the audio modules exist.
+    // The default seam. jsdom has no media devices, so capture cannot start.
     await startLive("conversation");
-    expect(liveError.value).toBe("Live audio is not available in this build.");
-    expect(mock.calls.some((c) => c.name === "liveStart")).toBe(false);
+    expect(liveError.value).toMatch(/^Microphone unavailable/);
     expect(liveActive.value).toBe(false);
   });
 
