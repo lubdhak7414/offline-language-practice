@@ -44,6 +44,10 @@ export const LIVE_CONSENT_PARAGRAPHS: readonly string[] = [
 export const LIVE_SPEND_NOTE =
   "The provider bills you for the time a session runs. Your time cap stops every session, so it is also your spending limit.";
 
+/** Shown where something else would open the microphone while a session holds it. */
+export const LIVE_MIC_BUSY =
+  "Live conversation is using the microphone. Stop the live session first, then try again.";
+
 /** The Live screen's reminder, always visible. */
 export const LIVE_NOT_SCORED =
   "Live conversation does not score your pronunciation. Use Practice for that.";

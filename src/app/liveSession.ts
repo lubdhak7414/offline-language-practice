@@ -1,5 +1,5 @@
 import { ipc } from "../ipc/commands";
-import type { LiveEndReason, LiveEvent, LiveProvider, LiveScenario } from "../ipc/types";
+import type { LiveEndReason, LiveEvent, LiveProvider, LiveScenario, Preferences } from "../ipc/types";
 import { friendlyMicError } from "../lib/errors";
 import { friendlyLiveError, hasLivePrefix, liveCodeMessage, liveEndMessage } from "../lib/live";
 import { applyLiveText, closeLiveTurns } from "../lib/liveTranscript";
@@ -231,6 +231,16 @@ export async function interruptLive(): Promise<void> {
   } catch (e) {
     if (!hasLivePrefix(e, "LIVE_NO_SESSION:")) liveError.value = friendlyLiveError(e);
   }
+}
+
+/**
+ * Record (or withdraw, with 0) acceptance of the consent text. Consent is a
+ * preference the webview writes, like `check_updates`; the backend checks it
+ * again in `live_start`. Returns the saved (sanitized) preferences.
+ */
+export async function saveLiveConsent(version: number): Promise<Preferences> {
+  const prefs = await ipc().getPreferences();
+  return ipc().setPreferences({ ...prefs, live_consented_version: version });
 }
 
 /** The session's id, for tests. */

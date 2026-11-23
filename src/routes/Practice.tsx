@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { ipc } from "../ipc/commands";
 import { takePracticeRequest } from "../app/handoff";
 import type { AttemptReport, LintReport, PromptView, SessionSummary } from "../ipc/types";
+import { liveActive } from "../app/liveState";
 import { createRecorder, MAX_RECORDING_MS } from "../app/recorder";
+import { LIVE_MIC_BUSY } from "../lib/live";
 import { createClipPlayer, speak } from "../lib/audio/player";
 import { f32ToWav } from "../lib/audio/wav";
 import { friendlyAsrError, friendlyMicError, friendlyTtsError } from "../lib/errors";
@@ -295,6 +297,11 @@ export function Practice(props: { announce: (msg: string) => void }) {
   }, [announce, prompt, sessionId]);
 
   const startRecording = useCallback(async () => {
+    // One microphone user at a time: a live session owns it until it stops.
+    if (liveActive.value) {
+      setError(LIVE_MIC_BUSY);
+      return;
+    }
     // The microphone would otherwise pick up the prompt or the last attempt.
     player.current.stop();
     setError(null);
