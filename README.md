@@ -8,7 +8,7 @@ Everything happens on-device: the speech model, the voice synthesis, the grammar
 
 ## Features
 
-- **Speaking practice** — pick a prompt, record yourself, and get scored: a sentence-level pronunciation score from CTC forced alignment, with words worth another listen marked, plus fluency (speaking rate, pauses, fillers) and grammar. Play your own recording back next to the voice's reading. About 240 built-in prompts across everyday conversation and job interviews, at three levels.
+- **Speaking practice** — pick a prompt, record yourself, and get scored: a sentence-level pronunciation score from CTC forced alignment, with words worth another listen marked, plus fluency (speaking rate, pauses, fillers) and grammar. Play your own recording back next to the voice's reading. About 240 built-in prompts across everyday conversation and job interviews, at three levels, and you can add your own. A daily speaking goal, a streak that counts speaking, and weekly trends on the Progress screen show whether it is sticking.
 - **Speech recognition** — transcription runs locally via a Wav2Vec2 ONNX model.
 - **Grammar checking** — transcripts, or anything you type, are checked by a local offline linter with in-place suggestions.
 - **Text-to-speech** — hear correct pronunciation via a local neural voice (Piper).
