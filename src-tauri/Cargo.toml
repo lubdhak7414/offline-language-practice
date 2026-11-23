@@ -23,7 +23,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2.11", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "fs", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "fs", "macros", "net", "io-util"] }
 http = "1"
 
 # Subsystem 5: persistence (WAL + declarative migrations)
@@ -89,6 +89,16 @@ reqwest = { version = "0.13", default-features = false, features = [
   "http2",
 ] }
 sha2 = "0.10"
+
+# Optional online Live conversation (docs/live-conversation.md). `connect`
+# provides `connect_async` (and tokio/net); `native-tls` keeps one TLS stack.
+# Never enable a rustls feature: it would pull aws-lc/ring into the tree.
+tokio-tungstenite = { version = "0.30", default-features = false, features = [
+  "connect",
+  "native-tls",
+] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+base64 = "0.22"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 ort = { version = "=2.0.0-rc.12", default-features = false, features = ["coreml"] }
