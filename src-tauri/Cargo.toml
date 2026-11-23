@@ -99,6 +99,11 @@ tokio-tungstenite = { version = "0.30", default-features = false, features = [
 ] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 base64 = "0.22"
+# API keys for Live conversation live in the OS keychain (macOS Keychain,
+# Windows Credential Manager, Secret Service on Linux). `v1` is the only
+# feature set the crate offers for that; it adds no TLS stack. Nothing is
+# stored anywhere else: with no keychain the key is held in memory for the run.
+keyring = "4.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 ort = { version = "=2.0.0-rc.12", default-features = false, features = ["coreml"] }
