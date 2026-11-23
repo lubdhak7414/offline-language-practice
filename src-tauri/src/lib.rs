@@ -26,6 +26,8 @@ mod fluency;
 mod grammar;
 mod inference;
 mod live;
+mod live_cmd;
+mod live_keys;
 mod paths;
 mod phonemize;
 mod portable;
@@ -132,6 +134,10 @@ pub struct AppState {
     /// The single in-flight update check or install, and the last check's
     /// answer (Phase 7). See `updates.rs`.
     pub updates: crate::updates::UpdateState,
+    /// The one running live session and the API key store (see `live.rs`,
+    /// `live_keys.rs`). An `Arc` because the session task outlives a command
+    /// and clears its own slot when it ends.
+    pub live: Arc<crate::live::LiveState>,
 }
 
 /// Max `NeuralReq`s buffered per neural worker channel (see `run()`).
@@ -950,11 +956,15 @@ async fn get_preferences(db: State<'_, DbInstances>) -> Result<Preferences, Stri
 async fn set_preferences(
     prefs: Preferences,
     db: State<'_, DbInstances>,
+    state: State<'_, AppState>,
 ) -> Result<Preferences, String> {
     let pool = crate::db::sqlite_pool(&db).await.map_err(String::from)?;
-    crate::prefs::save(&pool, &prefs)
+    let saved = crate::prefs::save(&pool, &prefs)
         .await
-        .map_err(String::from)
+        .map_err(String::from)?;
+    // Turning live off (or withdrawing consent) ends a running session now.
+    crate::live_cmd::stop_if_not_allowed(&state.live, &saved);
+    Ok(saved)
 }
 
 /// Daily new/review caps in effect for `deck_id` (`deckId` in JS), or the
@@ -1443,6 +1453,106 @@ fn restart_app(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), 
     app.restart()
 }
 
+// ─── Live conversation (optional, online; docs/live-conversation.md) ────────
+
+/// Preferences and key storage state. Reads no key and opens no socket.
+#[tauri::command]
+async fn live_status(
+    state: State<'_, AppState>,
+    db: State<'_, DbInstances>,
+) -> Result<crate::live_cmd::LiveStatus, String> {
+    let pool = crate::db::sqlite_pool(&db).await.map_err(String::from)?;
+    let prefs = crate::prefs::load(&pool).await.map_err(String::from)?;
+    Ok(crate::live_cmd::status(&state.live, &prefs))
+}
+
+/// Save a provider's API key (keychain, else this run only). The key is not
+/// echoed back; the returned status says where it went.
+#[tauri::command]
+async fn live_set_key(
+    provider: crate::live::LiveProvider,
+    key: String,
+    state: State<'_, AppState>,
+    db: State<'_, DbInstances>,
+) -> Result<crate::live_cmd::LiveStatus, String> {
+    crate::live_cmd::set_key(&state.live, provider, key)?;
+    let pool = crate::db::sqlite_pool(&db).await.map_err(String::from)?;
+    let prefs = crate::prefs::load(&pool).await.map_err(String::from)?;
+    Ok(crate::live_cmd::status(&state.live, &prefs))
+}
+
+#[tauri::command]
+async fn live_clear_key(
+    provider: crate::live::LiveProvider,
+    state: State<'_, AppState>,
+    db: State<'_, DbInstances>,
+) -> Result<crate::live_cmd::LiveStatus, String> {
+    crate::live_cmd::clear_key(&state.live, provider)?;
+    let pool = crate::db::sqlite_pool(&db).await.map_err(String::from)?;
+    let prefs = crate::prefs::load(&pool).await.map_err(String::from)?;
+    Ok(crate::live_cmd::status(&state.live, &prefs))
+}
+
+/// One authenticated request to the provider to check a saved key. Only ever
+/// called from the Test key button; refused unless live is enabled and
+/// consented, because it sends the key off the machine.
+#[tauri::command]
+async fn live_test_key(
+    provider: crate::live::LiveProvider,
+    state: State<'_, AppState>,
+    db: State<'_, DbInstances>,
+) -> Result<crate::live_cmd::LiveKeyTest, String> {
+    let pool = crate::db::sqlite_pool(&db).await.map_err(String::from)?;
+    let prefs = crate::prefs::load(&pool).await.map_err(String::from)?;
+    crate::live_cmd::test_key(&state.live, &prefs, provider).await
+}
+
+/// Start a live session. Refused with `LIVE_DISABLED:`, `LIVE_CONSENT_REQUIRED:`,
+/// `LIVE_BUSY:` or `LIVE_NO_KEY:` before any socket opens. All events go
+/// through `channel`.
+#[tauri::command]
+async fn live_start(
+    provider: crate::live::LiveProvider,
+    scenario: crate::live::LiveScenario,
+    channel: Channel<crate::live::LiveEvent>,
+    state: State<'_, AppState>,
+    db: State<'_, DbInstances>,
+) -> Result<crate::live_cmd::LiveStarted, String> {
+    let pool = crate::db::sqlite_pool(&db).await.map_err(String::from)?;
+    let prefs = crate::prefs::load(&pool).await.map_err(String::from)?;
+    let emit: Arc<dyn Fn(crate::live::LiveEvent) + Send + Sync> = Arc::new(move |ev| {
+        let _ = channel.send(ev);
+    });
+    crate::live_cmd::start(&state.live, &prefs, provider, scenario, emit, None).await
+}
+
+/// One frame of microphone audio: the raw PCM16 little-endian bytes as the
+/// request body (not JSON) and the session id in the `x-live-session` header.
+#[tauri::command]
+async fn live_send_audio(
+    request: tauri::ipc::Request<'_>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("live_send_audio takes a raw audio body".into());
+    };
+    let session = request
+        .headers()
+        .get("x-live-session")
+        .and_then(|v| v.to_str().ok());
+    crate::live_cmd::send_audio(&state.live, session, bytes)
+}
+
+#[tauri::command]
+async fn live_interrupt(session_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    crate::live_cmd::interrupt(&state.live, &session_id).await
+}
+
+#[tauri::command]
+async fn live_stop(session_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    crate::live_cmd::stop(&state.live, &session_id).await
+}
+
 // ─── Data safety, stats, voice selection (Stream B2) ────────────────────────
 
 /// Result of `export_data`: where it wrote to, how many cards, and the
@@ -1798,6 +1908,7 @@ pub fn run() {
             voice: RwLock::new(None),
             downloads: Arc::new(crate::download::Control::default()),
             updates: Default::default(),
+            live: Default::default(),
         })
         .plugin(tauri_plugin_dialog::init())
         // Registered BEFORE the SQL plugin so its `setup` hook runs first:
@@ -2150,7 +2261,15 @@ pub fn run() {
             update_info,
             check_for_update,
             install_update,
-            restart_app
+            restart_app,
+            live_status,
+            live_set_key,
+            live_clear_key,
+            live_test_key,
+            live_start,
+            live_send_audio,
+            live_interrupt,
+            live_stop
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -10,13 +10,8 @@
 //! unless the caller starts a session, a key is never logged, formatted or
 //! serialized, and audio and transcripts are never logged or put in errors.
 
-#![allow(
-    dead_code,
-    reason = "Live conversation package B (commands, key storage) consumes this module"
-)]
-
 use std::sync::atomic::AtomicBool;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc;
 
@@ -122,6 +117,10 @@ pub enum LiveErrorCode {
 
 /// Everything a session needs that is not the key.
 pub struct LiveConfig {
+    #[allow(
+        dead_code,
+        reason = "part of the guide's struct; the provider also travels as run_session's own argument"
+    )]
     pub provider: LiveProvider,
     /// From preferences, never from the webview.
     pub model: String,
@@ -166,15 +165,36 @@ pub enum SessionIn {
 pub struct ActiveSession {
     pub id: String,
     pub tx: mpsc::Sender<SessionIn>,
+    /// Set when the session is being stopped because live conversation was
+    /// turned off, so its final `Ended` event says `disabled`, not `user`.
+    pub disabled: Arc<AtomicBool>,
 }
 
-/// Managed state for live sessions. Package B adds the key store here.
-#[derive(Default)]
+/// Managed state for live sessions: the one running session and the key store.
 pub struct LiveState {
     pub active: Mutex<Option<ActiveSession>>,
     /// Set while a start is in flight, so two starts cannot both pass the
     /// busy check before either registers its session.
     pub busy: AtomicBool,
+    /// Where API keys live. Reading nothing until a command asks.
+    pub keys: Arc<dyn crate::live_keys::KeyStore>,
+}
+
+impl LiveState {
+    pub fn new(keys: Arc<dyn crate::live_keys::KeyStore>) -> Self {
+        LiveState {
+            active: Mutex::new(None),
+            busy: AtomicBool::new(false),
+            keys,
+        }
+    }
+}
+
+impl Default for LiveState {
+    /// The real store: the OS keychain, session-only when there is none.
+    fn default() -> Self {
+        LiveState::new(Arc::new(crate::live_keys::KeyringStore::new()))
+    }
 }
 
 /// An error that never carries key text, audio or a transcript.
@@ -322,6 +342,10 @@ pub fn openai_cancel_response() -> Value {
     json!({ "type": "response.cancel" })
 }
 
+#[allow(
+    dead_code,
+    reason = "needs the played position from the webview; no command sends it yet"
+)]
 pub fn openai_truncate(item_id: &str, content_index: u32, audio_end_ms: u32) -> Value {
     json!({
         "type": "conversation.item.truncate",
@@ -364,6 +388,10 @@ fn error_event(code: LiveErrorCode) -> LiveEvent {
 
 /// Strips any `key=` query value and any `Bearer` token. Over-redacts rather
 /// than under-redacts (`monkey=x` is redacted too).
+#[allow(
+    dead_code,
+    reason = "no error path carries a URL or header today; kept for the first one that does"
+)]
 pub fn redact(msg: &str) -> String {
     fn scrub(input: &str, needle: &str, stop: fn(char) -> bool) -> String {
         let lower = input.to_ascii_lowercase();
@@ -655,6 +683,10 @@ impl SessionOptions {
 
 /// Run one session to its end. Emits a final `Ended` event itself, exactly
 /// once, and returns the same reason. A failure emits `Error` first.
+#[allow(
+    dead_code,
+    reason = "the commands use run_session_notify, which reports start-up; this is its fire-and-forget form"
+)]
 pub async fn run_session(
     provider: LiveProvider,
     key: ApiKey,
@@ -963,7 +995,6 @@ mod tests {
     use super::*;
     use std::future::Future;
     use std::net::SocketAddr;
-    use std::sync::Arc;
     use tokio::net::{TcpListener, TcpStream};
     use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
     use tokio_tungstenite::{accept_hdr_async, WebSocketStream};
