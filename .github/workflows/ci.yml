@@ -126,6 +126,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "src-tauri"
+      # ort-sys 2.0.0-rc.12 symlinks the ONNX Runtime libraries into
+      # <target>/<profile>/build/{examples,deps}, which newer Cargo (1.100) no
+      # longer creates, so a fresh build panics in its build script.
+      - run: mkdir -p "$CARGO_TARGET_DIR"/debug/build/{examples,deps}
+        shell: bash
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       # --all-targets so integration tests under src-tauri/tests/ actually run;
@@ -218,4 +223,9 @@ jobs:
         with:
           workspaces: "src-tauri"
           key: ${{ matrix.os }}
+      # ort-sys 2.0.0-rc.12 symlinks the ONNX Runtime libraries into
+      # <target>/<profile>/build/{examples,deps}, which newer Cargo (1.100) no
+      # longer creates, so a fresh build panics in its build script.
+      - run: mkdir -p "$CARGO_TARGET_DIR"/debug/build/{examples,deps}
+        shell: bash
       - run: cargo build --manifest-path src-tauri/Cargo.toml --locked

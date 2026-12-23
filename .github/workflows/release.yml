@@ -226,6 +226,11 @@ jobs:
         with:
           workspaces: "src-tauri"
           key: release-${{ matrix.os }}
+      # ort-sys 2.0.0-rc.12 symlinks the ONNX Runtime libraries into
+      # <target>/<profile>/build/{examples,deps}, which newer Cargo (1.100) no
+      # longer creates, so a fresh build panics in its build script.
+      - run: mkdir -p "$CARGO_TARGET_DIR"/release/build/{examples,deps}
+        shell: bash
 
       - uses: tauri-apps/tauri-action@v1
         env:
