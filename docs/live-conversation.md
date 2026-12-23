@@ -185,6 +185,7 @@ Behaviour:
 - Idle: default 120 s with no user speech and no model reply ends the session
   with `Ended { reason: Idle }`. Silent microphone frames do not count: speech
   is a frame with a peak above about -36 dBFS, or a provider transcript.
+  The time counts from the end of a reply's playback, not from its arrival.
 - `GoAway` from Gemini: emit `GoAway`, then end with `Ended { reason: Provider }`
   in v1. Resumption is out of scope for v1.
 - Provider close with code 1011 or a Gemini "resource exhausted" error maps to

@@ -807,6 +807,11 @@ fn is_audible(pcm16_le: &[u8]) -> bool {
         .any(|s| i16::from_le_bytes(*s).unsigned_abs() >= VOICE_PEAK)
 }
 
+/// Playing time of model audio (24 kHz mono PCM16, base64).
+fn audio_duration(pcm16_base64: &str) -> Duration {
+    Duration::from_millis(pcm16_base64.len() as u64 * 3 / 4 / 48)
+}
+
 /// The session loop cannot see the cap or a Stop while a send is pending, so
 /// a socket that stops taking data is given up on.
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
@@ -953,6 +958,9 @@ async fn run_with_cap(
         .map(|d| started + d);
     let mut warned = false;
     let mut idle_at = started + opts.idle;
+    // Replies arrive faster than they play, so the user may still be listening
+    // long after the last audio event: idle time counts from the end of playback.
+    let mut plays_until = started;
 
     let reason = loop {
         tokio::select! {
@@ -966,7 +974,7 @@ async fn run_with_cap(
                 None | Some(SessionIn::Stop) => break LiveEndReason::User,
                 Some(SessionIn::Audio(bytes)) => {
                     if is_audible(&bytes) {
-                        idle_at = Instant::now() + opts.idle;
+                        idle_at = idle_at.max(Instant::now() + opts.idle);
                     }
                     let frame = match provider {
                         LiveProvider::Gemini => gemini_audio_frame(&bytes),
@@ -1006,11 +1014,20 @@ async fn run_with_cap(
                     let mut end = None;
                     for ev in parse_for(provider, &text) {
                         match &ev {
+                            LiveEvent::Audio { pcm16_base64 } => {
+                                plays_until =
+                                    plays_until.max(Instant::now()) + audio_duration(pcm16_base64);
+                                idle_at = plays_until + opts.idle;
+                            }
                             // Speech the provider heard or spoke, however quiet.
-                            LiveEvent::Audio { .. }
-                            | LiveEvent::UserText { .. }
-                            | LiveEvent::ModelText { .. }
-                            | LiveEvent::Interrupted => idle_at = Instant::now() + opts.idle,
+                            LiveEvent::UserText { .. } | LiveEvent::ModelText { .. } => {
+                                idle_at = idle_at.max(Instant::now() + opts.idle);
+                            }
+                            // The webview drops what it had left to play.
+                            LiveEvent::Interrupted => {
+                                plays_until = Instant::now();
+                                idle_at = plays_until + opts.idle;
+                            }
                             LiveEvent::GoAway { .. } => end = Some(LiveEndReason::Provider),
                             LiveEvent::Error { .. } => end = Some(LiveEndReason::Error),
                             _ => {}
@@ -1965,6 +1982,43 @@ mod tests {
             driver
         );
         assert_eq!(reason, LiveEndReason::Idle);
+    }
+
+    #[tokio::test]
+    async fn idle_time_counts_from_the_end_of_playback() {
+        let addr = spawn_fake_server(|mut ws, _| async move {
+            let _ = next_text(&mut ws).await;
+            ws.send(setup_complete()).await.unwrap();
+            // 600 ms of audio, delivered at once.
+            let reply = json!({"serverContent": {"modelTurn": {"parts": [
+                {"inlineData": {"data": B64.encode(vec![0u8; 48 * 600]), "mimeType": "audio/pcm;rate=24000"}}
+            ]}}});
+            ws.send(Message::text(reply.to_string())).await.unwrap();
+            while ws.next().await.is_some() {}
+        })
+        .await;
+        let (_tx, rx) = mpsc::channel(4);
+        let (_events, emit) = sink();
+        let mut o = opts(addr);
+        o.idle = Duration::from_millis(200);
+        let t0 = Instant::now();
+        let reason = run_with_cap(
+            LiveProvider::Gemini,
+            ApiKey::new(FAKE_KEY.into()),
+            cfg(LiveProvider::Gemini),
+            o,
+            rx,
+            &emit,
+            None,
+            limits(5_000, 1_000),
+        )
+        .await;
+        assert_eq!(reason, LiveEndReason::Idle);
+        assert!(
+            t0.elapsed() >= Duration::from_millis(780),
+            "{:?}",
+            t0.elapsed()
+        );
     }
 
     #[test]
