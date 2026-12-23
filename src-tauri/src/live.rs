@@ -787,6 +787,18 @@ fn build_request(
     }
 }
 
+/// Peak amplitude (of 32767, about -36 dBFS) above which a microphone frame
+/// counts as sound. The webview streams every frame, silence included, so the
+/// arrival of a frame says nothing about whether anyone is there.
+const VOICE_PEAK: u16 = 500;
+
+fn is_audible(pcm16_le: &[u8]) -> bool {
+    let (samples, _) = pcm16_le.as_chunks::<2>();
+    samples
+        .iter()
+        .any(|s| i16::from_le_bytes(*s).unsigned_abs() >= VOICE_PEAK)
+}
+
 async fn send_json<S>(sink: &mut S, v: &Value) -> bool
 where
     S: futures_util::Sink<Message> + Unpin,
@@ -931,7 +943,9 @@ async fn run_with_cap(
             cmd = rx.recv() => match cmd {
                 None | Some(SessionIn::Stop) => break LiveEndReason::User,
                 Some(SessionIn::Audio(bytes)) => {
-                    idle_at = Instant::now() + opts.idle;
+                    if is_audible(&bytes) {
+                        idle_at = Instant::now() + opts.idle;
+                    }
                     let frame = match provider {
                         LiveProvider::Gemini => gemini_audio_frame(&bytes),
                         LiveProvider::Openai => openai_audio_append(&bytes),
@@ -970,7 +984,11 @@ async fn run_with_cap(
                     let mut end = None;
                     for ev in parse_for(provider, &text) {
                         match &ev {
-                            LiveEvent::Audio { .. } => idle_at = Instant::now() + opts.idle,
+                            // Speech the provider heard or spoke, however quiet.
+                            LiveEvent::Audio { .. }
+                            | LiveEvent::UserText { .. }
+                            | LiveEvent::ModelText { .. }
+                            | LiveEvent::Interrupted => idle_at = Instant::now() + opts.idle,
                             LiveEvent::GoAway { .. } => end = Some(LiveEndReason::Provider),
                             LiveEvent::Error { .. } => end = Some(LiveEndReason::Error),
                             _ => {}
@@ -1874,6 +1892,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_silent_microphone_stream_still_goes_idle() {
+        let addr = spawn_fake_server(|mut ws, _| async move {
+            let _ = next_text(&mut ws).await;
+            ws.send(setup_complete()).await.unwrap();
+            while ws.next().await.is_some() {}
+        })
+        .await;
+        let (tx, rx) = mpsc::channel(8);
+        let (_events, emit) = sink();
+        let mut o = opts(addr);
+        o.idle = Duration::from_millis(200);
+        // Room noise, well under the voice threshold, every 20 ms.
+        let driver = async move {
+            let noise = 40i16.to_le_bytes().repeat(320);
+            while tx.send(SessionIn::Audio(noise.clone())).await.is_ok() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        let (reason, ()) = tokio::join!(
+            run_with_cap(
+                LiveProvider::Gemini,
+                ApiKey::new(FAKE_KEY.into()),
+                cfg(LiveProvider::Gemini),
+                o,
+                rx,
+                &emit,
+                None,
+                limits(5_000, 1_000)
+            ),
+            driver
+        );
+        assert_eq!(reason, LiveEndReason::Idle);
+    }
+
+    #[test]
+    fn only_sound_above_the_noise_floor_is_audible() {
+        assert!(!is_audible(&[]));
+        assert!(!is_audible(&499i16.to_le_bytes()));
+        assert!(is_audible(&(-500i16).to_le_bytes()));
+        assert!(is_audible(&i16::MIN.to_le_bytes()));
+    }
+
+    #[tokio::test]
     async fn user_audio_resets_the_idle_timer() {
         let addr = spawn_fake_server(|mut ws, _| async move {
             let _ = next_text(&mut ws).await;
@@ -1891,7 +1952,8 @@ mod tests {
             ready_rx.await.unwrap().unwrap();
             for _ in 0..4 {
                 tokio::time::sleep(Duration::from_millis(150)).await;
-                tx.send(SessionIn::Audio(vec![0, 0])).await.unwrap();
+                let loud = 8_000i16.to_le_bytes().to_vec();
+                tx.send(SessionIn::Audio(loud)).await.unwrap();
             }
             // tx stays alive: only idle can end the session now.
             tokio::time::sleep(Duration::from_secs(2)).await;
@@ -1911,7 +1973,7 @@ mod tests {
             driver
         );
         assert_eq!(reason, LiveEndReason::Idle);
-        // 4 x 150 ms of audio, then 300 ms of silence.
+        // 4 x 150 ms of audible audio, then 300 ms of silence.
         assert!(
             t0.elapsed() >= Duration::from_millis(850),
             "{:?}",
