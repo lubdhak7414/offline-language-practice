@@ -625,6 +625,14 @@ pub fn parse_openai(text: &str) -> Vec<LiveEvent> {
             }
             out
         }
+        // Interrupt pressed when the reply had already finished generating (it
+        // can still be playing): there is nothing to cancel, so carry on.
+        "error"
+            if v.pointer("/error/code").and_then(Value::as_str)
+                == Some("response_cancel_not_active") =>
+        {
+            Vec::new()
+        }
         "error" => vec![error_event(
             v.get("error")
                 .map(openai_error_code)
@@ -1300,6 +1308,16 @@ mod tests {
         ));
         assert!(!openai_is_session_updated(r#"{"type":"session.created"}"#));
         assert!(!openai_is_session_updated("[]"));
+    }
+
+    #[test]
+    fn openai_cancel_with_no_active_response_is_not_an_error() {
+        assert_eq!(
+            parse_openai(
+                r#"{"type":"error","error":{"type":"invalid_request_error","code":"response_cancel_not_active"}}"#
+            ),
+            vec![]
+        );
     }
 
     #[test]
