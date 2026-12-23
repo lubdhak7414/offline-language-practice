@@ -807,11 +807,25 @@ fn is_audible(pcm16_le: &[u8]) -> bool {
         .any(|s| i16::from_le_bytes(*s).unsigned_abs() >= VOICE_PEAK)
 }
 
+/// The session loop cannot see the cap or a Stop while a send is pending, so
+/// a socket that stops taking data is given up on.
+const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+
 async fn send_json<S>(sink: &mut S, v: &Value) -> bool
 where
     S: futures_util::Sink<Message> + Unpin,
 {
-    sink.send(Message::text(v.to_string())).await.is_ok()
+    send_within(sink, v, SEND_TIMEOUT).await
+}
+
+async fn send_within<S>(sink: &mut S, v: &Value, limit: Duration) -> bool
+where
+    S: futures_util::Sink<Message> + Unpin,
+{
+    matches!(
+        timeout(limit, sink.send(Message::text(v.to_string()))).await,
+        Ok(Ok(()))
+    )
 }
 
 fn frame_text(m: &Message) -> Option<String> {
@@ -1875,6 +1889,15 @@ mod tests {
                 reason: LiveEndReason::Cap
             }]
         );
+    }
+
+    #[tokio::test]
+    async fn a_stalled_send_is_given_up_on() {
+        let mut stalled = Box::pin(futures_util::sink::unfold((), |(), _: Message| {
+            std::future::pending::<Result<(), ()>>()
+        }));
+        let sent = send_within(&mut stalled, &json!({}), Duration::from_millis(50)).await;
+        assert!(!sent);
     }
 
     #[tokio::test]
