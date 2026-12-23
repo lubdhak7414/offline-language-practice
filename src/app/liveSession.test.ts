@@ -70,6 +70,17 @@ describe("startLive", () => {
     await vi.waitFor(() => expect(liveUsage.value).toEqual({ input: 1200, output: 800 }));
   });
 
+  it("adds up OpenAI's per-reply usage for the session", async () => {
+    setup({
+      preferences: { ...READY.preferences, live_provider: "openai" },
+      live: { keys: ["openai"] },
+    });
+    await startLive("conversation");
+    await vi.waitFor(() => expect(liveUsage.value).toEqual({ input: 1200, output: 800 }));
+    mock.liveSim.emit({ kind: "usage", input_tokens: 100, output_tokens: null });
+    expect(liveUsage.value).toEqual({ input: 1300, output: 800 });
+  });
+
   it("passes the saved microphone to the capture", async () => {
     const fake = setup({ ...READY, preferences: { ...READY.preferences, mic_device_id: "usb-mic" } });
     await startLive("conversation");

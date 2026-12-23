@@ -99,9 +99,13 @@ function onEvent(r: Run, ev: LiveEvent): void {
       return;
     case "usage": {
       const prev = liveUsage.value;
+      // OpenAI reports each reply on its own (`response.done`), so the session
+      // figure is the sum. Gemini: the latest report is shown (unverified).
+      const add = (before: number | null, now: number | null) =>
+        now === null ? before : r.provider === "openai" ? (before ?? 0) + now : now;
       liveUsage.value = {
-        input: ev.input_tokens ?? prev.input,
-        output: ev.output_tokens ?? prev.output,
+        input: add(prev.input, ev.input_tokens),
+        output: add(prev.output, ev.output_tokens),
       };
       return;
     }
