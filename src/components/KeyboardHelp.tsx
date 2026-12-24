@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { KEY_HELP } from "../lib/globalKeys";
 
@@ -19,7 +19,10 @@ export function KeyboardHelp(props: { onClose: () => void }) {
   const sheet = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
+  // A layout effect so focus is handed back during the unmount itself. A
+  // passive cleanup runs only after the next paint, and until then a key
+  // press would land on <body>.
+  useLayoutEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     close.current?.focus();
     return () => {

@@ -206,6 +206,9 @@ export function Practice(props: { announce: (msg: string) => void }) {
     if (!goalLoaded) return;
     let live = true;
     let startedId: string | undefined;
+    // The cleanup runs after paint on unmount, so hold on to the client that
+    // opened the session rather than looking it up again then.
+    const api = ipc();
     setSummary(null);
     void (async () => {
       try {
@@ -241,7 +244,7 @@ export function Practice(props: { announce: (msg: string) => void }) {
       live = false;
       currentSession.current = undefined;
       // Close the session it opened; best effort, the next launch is unaffected.
-      if (startedId !== undefined) void ipc().endSession(startedId).catch(() => {});
+      if (startedId !== undefined) void api.endSession(startedId).catch(() => {});
     };
   }, [category, goalLoaded, loadPrompt, showPrompt, announce]);
 
