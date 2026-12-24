@@ -97,6 +97,12 @@ Notable changes to this project. The format follows
 
 ### Fixed
 
+- **A failed restore is no longer installed.** A restore that ran out of disk
+  space or was interrupted could leave a partial copy that replaced your
+  database at the next start. The copy is now checked before it is used.
+- **Restoring a backup keeps its newest rows.** Rows still held in the
+  backup's write-ahead log (as in `app.db.bak` after a crash) were left out.
+
 - **Chosen theme applies at launch.** A light or dark theme picked in Settings
   was only applied once Settings was opened; after a restart the app followed
   the system setting until then. The app shell now applies it on start.

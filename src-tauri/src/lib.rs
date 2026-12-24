@@ -1658,15 +1658,17 @@ async fn backup_database(path: String, db: State<'_, DbInstances>) -> Result<Bac
 #[tauri::command]
 async fn restore_database(path: String, app: tauri::AppHandle) -> Result<BackupInfo, String> {
     let src = std::path::PathBuf::from(&path);
-    let info = crate::backup::validate_backup(&src)
+    crate::backup::validate_backup(&src)
         .await
         .map_err(String::from)?;
     let db_dir = app
         .path()
         .app_config_dir()
         .map_err(|e| format!("could not resolve app config dir: {e}"))?;
-    crate::backup::stage_restore(&src, &db_dir).map_err(String::from)?;
-    Ok(info)
+    // The counts reported are those of the copy that will be installed.
+    crate::backup::stage_restore(&src, &db_dir)
+        .await
+        .map_err(String::from)
 }
 
 /// Overview tiles for the Progress screen.
@@ -1939,6 +1941,7 @@ pub fn run() {
                         return Ok(());
                     }
                     if let Ok(dir) = app.path().app_config_dir() {
+                        tauri::async_runtime::block_on(crate::backup::discard_invalid_stage(&dir));
                         match crate::backup::apply_pending_restore(&dir) {
                             Ok(true) => eprintln!("restored database from staged backup"),
                             Ok(false) => {}

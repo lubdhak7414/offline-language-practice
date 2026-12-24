@@ -7,8 +7,8 @@
 //! cannot be mistaken for a working one just because sqlite happened to open
 //! the file.
 //!
-//! Restore is staged, not applied live: `stage_restore` copies a validated
-//! backup next to the live database as [`RESTORE_STAGE`], and
+//! Restore is staged, not applied live: `stage_restore` writes a validated
+//! copy of the backup next to the live database as [`RESTORE_STAGE`], and
 //! [`apply_pending_restore`] is the only thing that ever swaps it in — see
 //! its doc for why that has to run before `tauri-plugin-sql` opens its pool.
 
@@ -107,6 +107,7 @@ pub async fn validate_backup(src: &Path) -> Result<BackupInfo, AppError> {
     let decks: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM decks")
         .fetch_one(&mut conn)
         .await?;
+    conn.close().await?;
     Ok(BackupInfo {
         cards,
         reviews,
@@ -114,16 +115,62 @@ pub async fn validate_backup(src: &Path) -> Result<BackupInfo, AppError> {
     })
 }
 
-/// Copy an already-validated backup to `db_dir/app.db.restore`.
+/// Write a checked copy of the backup at `src` to `db_dir/app.db.restore`.
 ///
-/// Callers validate first (see [`validate_backup`]) — this function only
-/// moves bytes, so the restore command can report the validated
-/// [`BackupInfo`] to the user before committing to anything on disk.
-pub fn stage_restore(src: &Path, db_dir: &Path) -> Result<(), AppError> {
+/// The copy is made by SQLite, so rows still in a `-wal` file beside `src`
+/// (as in an [`ROTATED`] file left by a crash) come with it. It is built under
+/// a temporary name, validated and only then renamed into place, so a failed
+/// or interrupted restore leaves nothing for the next start to install.
+pub async fn stage_restore(src: &Path, db_dir: &Path) -> Result<BackupInfo, AppError> {
     let dest = db_dir.join(RESTORE_STAGE);
-    std::fs::copy(src, &dest)
-        .map_err(|e| AppError::BadInput(format!("failed to stage restore: {e}")))?;
-    Ok(())
+    let tmp = sidecar(&dest, ".tmp");
+    remove_database(&tmp);
+    let staged = write_stage(src, &tmp, &dest).await;
+    if staged.is_err() {
+        remove_database(&tmp);
+    }
+    staged
+}
+
+async fn write_stage(src: &Path, tmp: &Path, dest: &Path) -> Result<BackupInfo, AppError> {
+    let opts = SqliteConnectOptions::new().filename(src).read_only(true);
+    let mut conn = sqlx::sqlite::SqliteConnection::connect_with(&opts).await?;
+    let copied = sqlx::query("VACUUM INTO ?")
+        .bind(tmp.to_string_lossy().into_owned())
+        .execute(&mut conn)
+        .await;
+    conn.close().await?;
+    copied?;
+    let info = validate_backup(tmp).await?;
+    let failed = |e: std::io::Error| AppError::BadInput(format!("failed to stage restore: {e}"));
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(tmp)
+        .and_then(|f| f.sync_all())
+        .map_err(failed)?;
+    std::fs::rename(tmp, dest).map_err(failed)?;
+    Ok(info)
+}
+
+/// Delete a staged restore that does not pass [`validate_backup`], such as the
+/// partial copy an older version could leave behind. Run before
+/// [`apply_pending_restore`].
+pub async fn discard_invalid_stage(db_dir: &Path) {
+    let stage = db_dir.join(RESTORE_STAGE);
+    if !stage.is_file() {
+        return;
+    }
+    if let Err(e) = validate_backup(&stage).await {
+        eprintln!("discarding a staged restore that is not a usable backup: {e}");
+        remove_database(&stage);
+    }
+}
+
+fn remove_database(db: &Path) {
+    let _ = std::fs::remove_file(db);
+    for suffix in ["-journal", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(sidecar(db, suffix));
+    }
 }
 
 /// If a staged restore exists in `db_dir`, install it in place of the live
@@ -277,6 +324,60 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn staging_a_database_keeps_rows_that_are_only_in_its_wal() {
+        let live_dir = temp_dir("stage-wal-live");
+        let crash = temp_dir("stage-wal-crash");
+        let target = temp_dir("stage-wal-target");
+        let live = wal_pool(&live_dir).await;
+        insert_card(&live, "old", "OLD").await;
+        snapshot(&live_dir, &crash);
+        live.close().await;
+
+        stage_restore(&crash.join("app.db"), &target).await.unwrap();
+        assert!(apply_pending_restore(&target).unwrap());
+        assert_eq!(
+            fronts(&target.join("app.db")).await,
+            vec!["OLD".to_string()]
+        );
+
+        for d in [live_dir, crash, target] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_stage_leaves_nothing_to_install() {
+        let dir = temp_dir("stage-fail");
+        let pool = file_pool(&dir).await;
+        insert_card(&pool, "a", "A").await;
+        let backup = dir.join("backup.db");
+        backup_to(&pool, &backup).await.unwrap();
+        pool.close().await;
+        let bytes = std::fs::read(&backup).unwrap();
+        std::fs::write(&backup, &bytes[..bytes.len() / 2]).unwrap();
+        let target = temp_dir("stage-fail-target");
+
+        assert!(stage_restore(&backup, &target).await.is_err());
+        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
+
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(target);
+    }
+
+    #[tokio::test]
+    async fn a_bad_staged_file_is_discarded_and_the_live_database_stays() {
+        let dir = temp_dir("stage-partial");
+        std::fs::write(dir.join("app.db"), b"LIVE").unwrap();
+        std::fs::write(dir.join(RESTORE_STAGE), b"SQLite format 3\0 cut short").unwrap();
+
+        discard_invalid_stage(&dir).await;
+        assert!(!apply_pending_restore(&dir).unwrap());
+        assert_eq!(std::fs::read(dir.join("app.db")).unwrap(), b"LIVE");
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
     async fn validate_backup_rejects_random_bytes() {
         let dir = temp_dir("garbage");
         let path = dir.join("garbage.db");
@@ -377,7 +478,7 @@ mod tests {
         backup_to(&src, &backup).await.unwrap();
         src.close().await;
         validate_backup(&backup).await.unwrap();
-        stage_restore(&backup, &crash).unwrap();
+        stage_restore(&backup, &crash).await.unwrap();
         (crash.clone(), vec![live_dir, crash, src_dir])
     }
 
