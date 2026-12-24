@@ -227,6 +227,27 @@ describe("provider events", () => {
 });
 
 describe("interruptLive", () => {
+  it("drops the rest of the interrupted reply, and plays the next one", async () => {
+    const fake = setup({ ...READY, live: { keys: ["gemini"], script: [] } });
+    await startLive("conversation");
+    const pushed = () => fake.pushed.length;
+    // No real provider answers an Interrupt with `interrupted`; the reply just
+    // keeps arriving. (The mock does, so it is overridden here.)
+    mock.liveInterrupt = async () => {};
+    mock.liveSim.emit({ kind: "audio", pcm16_base64: "AAEC" });
+    await interruptLive();
+    mock.liveSim.emit({ kind: "audio", pcm16_base64: "AAEC" });
+    expect(pushed()).toBe(1);
+    mock.liveSim.emit({ kind: "turn_done" });
+    mock.liveSim.emit({ kind: "audio", pcm16_base64: "AAEC" });
+    expect(pushed()).toBe(2);
+    // Nothing is arriving: an interrupt here must not swallow the next reply.
+    mock.liveSim.emit({ kind: "turn_done" });
+    await interruptLive();
+    mock.liveSim.emit({ kind: "audio", pcm16_base64: "AAEC" });
+    expect(pushed()).toBe(3);
+  });
+
   it("flushes locally and tells the backend", async () => {
     const fake = setup({ ...READY, live: { keys: ["gemini"], script: [] } });
     await startLive("conversation");

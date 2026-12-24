@@ -34,6 +34,10 @@ type Run = {
   capture: LiveCapture | null;
   startedAt: number;
   finished: boolean;
+  /** Reply audio is still arriving. */
+  replying: boolean;
+  /** The reply was interrupted: drop what else arrives of it. */
+  muted: boolean;
 };
 
 let run: Run | null = null;
@@ -81,7 +85,8 @@ function onEvent(r: Run, ev: LiveEvent): void {
   if (r.finished) return;
   switch (ev.kind) {
     case "audio":
-      r.player?.push(ev.pcm16_base64);
+      r.replying = true;
+      if (!r.muted) r.player?.push(ev.pcm16_base64);
       return;
     case "user_text":
       liveTranscript.value = applyLiveText(liveTranscript.value, "user", ev.text, ev.done);
@@ -92,9 +97,11 @@ function onEvent(r: Run, ev: LiveEvent): void {
     case "interrupted":
       // The learner spoke over the reply: what was queued must not keep playing.
       r.player?.flush();
+      r.replying = r.muted = false;
       liveTranscript.value = closeLiveTurns(liveTranscript.value);
       return;
     case "turn_done":
+      r.replying = r.muted = false;
       liveTranscript.value = closeLiveTurns(liveTranscript.value);
       return;
     case "usage": {
@@ -145,6 +152,8 @@ export async function startLive(scenario: LiveScenario): Promise<void> {
     capture: null,
     startedAt: Date.now(),
     finished: false,
+    replying: false,
+    muted: false,
   };
   run = r;
   try {
@@ -230,6 +239,7 @@ export async function interruptLive(): Promise<void> {
   const r = run;
   if (!r || r.finished || r.id === null) return;
   r.player?.flush();
+  r.muted = r.replying;
   try {
     await ipc().liveInterrupt(r.id);
   } catch (e) {
