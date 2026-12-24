@@ -39,6 +39,13 @@ The files are not code-signed, so macOS and Windows warn before the first launch
 
 ## Quick start
 
+On Cargo 1.100 and newer, a fresh build panics in the `ort-sys` build script
+until these directories exist (add `release` for release builds):
+
+```bash
+mkdir -p src-tauri/target/debug/build/examples src-tauri/target/debug/build/deps
+```
+
 To run from source instead:
 
 ```bash

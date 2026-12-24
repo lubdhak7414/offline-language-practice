@@ -27,6 +27,13 @@ Requires Rust 1.90 or newer, Node 22.22.2 or newer, and `cmake` (the
 bundled espeak build needs it). On Linux also install the Tauri system
 dependencies listed in `.github/workflows/ci.yml`.
 
+On Cargo 1.100 and newer, a fresh build panics in the `ort-sys` build script
+until these directories exist (add `release` for release builds):
+
+```bash
+mkdir -p src-tauri/target/debug/build/examples src-tauri/target/debug/build/deps
+```
+
 ```bash
 npm install
 ./scripts/download-models.sh   # ~456 MB; or let the app fetch them on first run
