@@ -213,7 +213,8 @@ const KEYS: [&str; 17] = [
 pub async fn load(pool: &sqlx::SqlitePool) -> Result<Preferences, AppError> {
     let placeholders = KEYS.iter().map(|_| "?").collect::<Vec<_>>().join(",");
     let sql = format!("SELECT key, value FROM app_settings WHERE key IN ({placeholders})");
-    let mut query = sqlx::query(&sql);
+    // The only formatted part is the `?` placeholders.
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
     for k in KEYS {
         query = query.bind(k);
     }

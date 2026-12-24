@@ -23,7 +23,7 @@ Content Security Policy. Network code belongs in Rust, not the web view.
 
 ## Getting set up
 
-Requires Rust 1.90 or newer, Node 22.22.2 or newer, and `cmake` (the
+Requires Rust 1.94 or newer, Node 22.22.2 or newer, and `cmake` (the
 bundled espeak build needs it). On Linux also install the Tauri system
 dependencies listed in `.github/workflows/ci.yml`.
 
@@ -74,7 +74,7 @@ These exist because breaking them has already cost real debugging time.
 too, so an unreferenced `pub` item is a hard error, not a warning. A helper
 written "for the next commit" will fail the build.
 
-**The minimum Rust version is 1.90**, the highest any dependency needs. CI
+**The minimum Rust version is 1.94**, the highest any dependency needs. CI
 builds on exactly that version, so a dependency bump that raises it fails
 until `rust-version` in `src-tauri/Cargo.toml` is raised too.
 

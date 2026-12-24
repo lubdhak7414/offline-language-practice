@@ -131,6 +131,13 @@ Notable changes to this project. The format follows
   recorded a practice attempt. Before, only card reviews counted, so someone
   who practised speaking every day had no streak.
 
+### Security
+
+- The bundled SQLite is now 3.54.1, which fixes a flaw (CVE-2026-119375) where
+  opening a crafted database and `-wal` file, for example when restoring a backup
+  from someone else, could read stray memory. Building from source now needs
+  Rust 1.94.
+
 ## [0.1.0] — 2026-09-28
 
 First release. Speaking practice, pronunciation and fluency scoring, grammar

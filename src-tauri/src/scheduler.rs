@@ -2409,10 +2409,11 @@ mod tests {
             "card_flags",
             "attempt_cards",
         ] {
-            let n: i64 = sqlx::query_scalar(&format!(
+            // Both names come from the fixed list above.
+            let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT COUNT(*) FROM {table} WHERE {} = 'c1'",
                 if table == "cards" { "id" } else { "card_id" }
-            ))
+            )))
             .fetch_one(&pool)
             .await
             .unwrap();

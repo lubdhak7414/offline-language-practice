@@ -139,7 +139,7 @@ jobs:
 
   # `rust-version` in Cargo.toml is a promise only if something builds on
   # it. It is the highest `rust-version` any dependency in the build graph
-  # declares (ordered-float 5.5.0 needs 1.90); this job keeps it true, and
+  # declares (sqlx 0.9 needs 1.94); this job keeps it true, and
   # fails when a dependency bump raises the floor, so the bump raises the
   # declared version in the same PR.
   msrv:

@@ -3,7 +3,7 @@ name = "offline-language-practice"
 version = "0.1.0"
 description = "Offline-first language practice: on-device ASR, TTS, FSRS, grammar, SQLite"
 edition = "2021"
-rust-version = "1.90"
+rust-version = "1.94"
 # Matches LICENSE at the repo root and `bundle.license` in tauri.conf.json.
 # Without it `cargo deny check licenses` reports the crate as unlicensed.
 # GPL because the binary statically links espeak-ng (GPL-3.0-or-later, via
@@ -27,8 +27,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "fs", "m
 http = "1"
 
 # Subsystem 5: persistence (WAL + declarative migrations)
-tauri-plugin-sql = { version = "2.4.1", features = ["sqlite"] }
-sqlx = { version = "0.8", features = ["sqlite", "runtime-tokio"] }
+tauri-plugin-sql = { version = "2.7.0", features = ["sqlite"] }
+sqlx = { version = "0.9.1", features = ["sqlite", "runtime-tokio"] }
 # Native open/save file pickers for export/import/backup/restore (B2).
 tauri-plugin-dialog = "2"
 # Self-update from GitHub Releases (Phase 7). `~2.12`: 2.13 needs tauri

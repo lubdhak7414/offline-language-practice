@@ -654,8 +654,8 @@ Other checks:
   allow-list in `deny.toml`. `tokio-tungstenite` is MIT and `keyring` is MIT OR
   Apache-2.0, both allowed. `zbus`, `secret-service` and the rest of the
   keyring tree were not yet checked against the allow-list; run it.
-- MSRV is 1.90. `tokio-tungstenite` 0.30 declares 1.85 and `keyring` 4.2 declares
-  1.88, both below the floor. The CI MSRV job also runs `cargo check --locked`.
+- MSRV is 1.94 (set by `sqlx` 0.9). `tokio-tungstenite` 0.30 declares 1.85 and
+  `keyring` 4.2 declares 1.88, both below the floor. The CI MSRV job also runs `cargo check --locked`.
 - `Cargo.lock` changes with the new dependencies. Commit it with the code.
 - No workflow file changes are expected. If one changes, run `actionlint`
   (it is not installed on this machine; install it first).
