@@ -97,6 +97,9 @@ Notable changes to this project. The format follows
 
 ### Fixed
 
+- **A crash followed by a restore no longer damages either database.** The
+  unfinished-write file left by a crash now stays with the database it
+  belongs to instead of being applied to the restored one.
 - **A failed restore is no longer installed.** A restore that ran out of disk
   space or was interrupted could leave a partial copy that replaced your
   database at the next start. The copy is now checked before it is used.

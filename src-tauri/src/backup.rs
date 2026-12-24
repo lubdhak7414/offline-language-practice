@@ -195,6 +195,9 @@ fn remove_database(db: &Path) {
 ///    consistent database. The WAL has to travel: after a crash the newest
 ///    rows exist only there, and deleting it would leave the safety net
 ///    without them.
+///    A rollback journal (a database installed by a restore is not in WAL
+///    mode) moves the same way: left behind, SQLite would replay it onto
+///    the database being installed.
 /// 3. `app.db-shm` is dropped. It is only an index over the WAL and SQLite
 ///    rebuilds it, and nothing named `app.db-wal` may survive beside the
 ///    database being installed — it belongs to the file just rotated away.
@@ -212,6 +215,7 @@ pub fn apply_pending_restore(db_dir: &Path) -> Result<bool, AppError> {
         &rotated,
         &sidecar(&rotated, "-wal"),
         &sidecar(&rotated, "-shm"),
+        &sidecar(&rotated, "-journal"),
     ] {
         let _ = std::fs::remove_file(stale);
     }
@@ -223,10 +227,12 @@ pub fn apply_pending_restore(db_dir: &Path) -> Result<bool, AppError> {
         })?;
         // Best effort: a clean shutdown checkpoints and leaves no WAL at all.
         let _ = std::fs::rename(sidecar(&live, "-wal"), sidecar(&rotated, "-wal"));
+        let _ = std::fs::rename(sidecar(&live, "-journal"), sidecar(&rotated, "-journal"));
     }
     // Unconditional: if the WAL could not travel, it still must not stay.
     let _ = std::fs::remove_file(sidecar(&live, "-wal"));
     let _ = std::fs::remove_file(sidecar(&live, "-shm"));
+    let _ = std::fs::remove_file(sidecar(&live, "-journal"));
 
     if let Err(e) = std::fs::rename(&stage, &live) {
         if had_live {
@@ -234,6 +240,7 @@ pub fn apply_pending_restore(db_dir: &Path) -> Result<bool, AppError> {
             // user with no database at all.
             let _ = std::fs::rename(&rotated, &live);
             let _ = std::fs::rename(sidecar(&rotated, "-wal"), sidecar(&live, "-wal"));
+            let _ = std::fs::rename(sidecar(&rotated, "-journal"), sidecar(&live, "-journal"));
         }
         return Err(AppError::BadInput(format!(
             "restore failed: could not install staged db: {e}"
@@ -375,6 +382,69 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("app.db")).unwrap(), b"LIVE");
 
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A database left by a restore is in rollback-journal mode, so a crash
+    /// leaves `app.db-journal`. It must stay with the database it belongs to,
+    /// never be replayed onto the one being installed.
+    #[tokio::test]
+    async fn a_hot_journal_travels_with_the_rotated_database() {
+        let live_dir = temp_dir("journal-live");
+        let crash = temp_dir("journal-crash");
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect(&format!(
+                "sqlite://{}?mode=rwc",
+                live_dir.join("app.db").display()
+            ))
+            .await
+            .unwrap();
+        sqlx::query("PRAGMA journal_mode=DELETE;")
+            .execute(&pool)
+            .await
+            .unwrap();
+        crate::db::testing::apply_range(&pool, 1..=7).await;
+        insert_card(&pool, "old", "OLD").await;
+        // A one-page cache forces the open transaction into the main file.
+        sqlx::query("PRAGMA cache_size=1;")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        for i in 0..200 {
+            sqlx::query(
+                "INSERT INTO cards (id, deck_id, content_front, content_back, created_at) \
+                 VALUES (?, 'default', ?, 'B', 0)",
+            )
+            .bind(format!("t{i}"))
+            .bind("x".repeat(2000))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        }
+        for name in ["app.db", "app.db-journal"] {
+            std::fs::copy(live_dir.join(name), crash.join(name)).unwrap();
+        }
+        tx.rollback().await.unwrap();
+
+        let backup = live_dir.join("backup.db");
+        sqlx::query("DELETE FROM cards")
+            .execute(&pool)
+            .await
+            .unwrap();
+        insert_card(&pool, "new", "NEW").await;
+        backup_to(&pool, &backup).await.unwrap();
+        pool.close().await;
+
+        stage_restore(&backup, &crash).await.unwrap();
+        assert!(apply_pending_restore(&crash).unwrap());
+        assert_eq!(fronts(&crash.join("app.db")).await, vec!["NEW".to_string()]);
+        // Opening the rotated pair rolls the unfinished transaction back.
+        assert_eq!(fronts(&crash.join(ROTATED)).await, vec!["OLD".to_string()]);
+
+        for d in [live_dir, crash] {
+            let _ = std::fs::remove_dir_all(d);
+        }
     }
 
     #[tokio::test]
