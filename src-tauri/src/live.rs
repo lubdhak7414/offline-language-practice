@@ -13,7 +13,7 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 /// Version of the consent text. `live_consented_version` must reach this
 /// before a session may start. Bump it when the consent text changes.
@@ -858,17 +858,73 @@ fn fail_start(
     LiveEndReason::Error
 }
 
+/// Commands the session loop has yet to take, and room kept beyond them so
+/// that audio can never crowd out an Interrupt.
+const PENDING_COMMANDS: usize = 64;
+const CONTROL_ROOM: usize = 8;
+
+/// Move commands into a queue of the session's own, raising Stop on a separate
+/// signal. Stop is then seen at once, even while a send to a stalled socket is
+/// pending and audio is queued ahead of it.
+fn forward_commands(
+    mut rx: mpsc::Receiver<SessionIn>,
+) -> (mpsc::Receiver<SessionIn>, watch::Receiver<bool>) {
+    let (tx, queued) = mpsc::channel(PENDING_COMMANDS + CONTROL_ROOM);
+    let (stop_tx, stop_rx) = watch::channel(false);
+    tokio::spawn(async move {
+        loop {
+            let msg = tokio::select! {
+                _ = tx.closed() => break,
+                msg = rx.recv() => msg,
+            };
+            match msg {
+                None => break,
+                Some(SessionIn::Stop) => {
+                    let _ = stop_tx.send(true);
+                    break;
+                }
+                // Audio that finds the queue full is dropped.
+                Some(SessionIn::Audio(_)) if tx.capacity() <= CONTROL_ROOM => {}
+                Some(other) => {
+                    let _ = tx.try_send(other);
+                }
+            }
+        }
+    });
+    (queued, stop_rx)
+}
+
+/// Resolves once Stop was asked for; never if it cannot be any more.
+async fn stopped(stop: &mut watch::Receiver<bool>) {
+    if stop.wait_for(|s| *s).await.is_err() {
+        std::future::pending::<()>().await;
+    }
+}
+
+/// The next command, a Stop first of all.
+async fn next_command(
+    rx: &mut mpsc::Receiver<SessionIn>,
+    stop: &mut watch::Receiver<bool>,
+) -> Option<SessionIn> {
+    tokio::select! {
+        biased;
+        () = stopped(stop) => Some(SessionIn::Stop),
+        cmd = rx.recv() => cmd,
+    }
+}
+
 #[allow(clippy::too_many_arguments, reason = "seam shared with the tests")]
 async fn run_with_cap(
     provider: LiveProvider,
     key: ApiKey,
     cfg: LiveConfig,
     opts: SessionOptions,
-    mut rx: mpsc::Receiver<SessionIn>,
+    rx: mpsc::Receiver<SessionIn>,
     emit: &(dyn Fn(LiveEvent) + Send + Sync),
     mut ready: Ready,
     limits: Limits,
 ) -> LiveEndReason {
+    let (mut rx, mut stop) = forward_commands(rx);
     let request = match build_request(provider, &key, &opts.endpoint) {
         Ok(r) => r,
         Err(e) => return fail_start(emit, &mut ready, e.code),
@@ -902,7 +958,7 @@ async fn run_with_cap(
             _ = sleep_until(setup_deadline) => {
                 return fail_start(emit, &mut ready, LiveErrorCode::Timeout);
             }
-            cmd = rx.recv() => match cmd {
+            cmd = next_command(&mut rx, &mut stop) => match cmd {
                 Some(SessionIn::Stop) | None => {
                     let _ = timeout(Duration::from_secs(2), sink.close()).await;
                     emit(LiveEvent::Ended { reason: LiveEndReason::User });
@@ -970,7 +1026,7 @@ async fn run_with_cap(
                 warned = true;
                 emit(LiveEvent::Warning { remaining_secs: limits.warn_before.as_secs() });
             }
-            cmd = rx.recv() => match cmd {
+            cmd = next_command(&mut rx, &mut stop) => match cmd {
                 None | Some(SessionIn::Stop) => break LiveEndReason::User,
                 Some(SessionIn::Audio(bytes)) => {
                     if is_audible(&bytes) {
@@ -980,7 +1036,12 @@ async fn run_with_cap(
                         LiveProvider::Gemini => gemini_audio_frame(&bytes),
                         LiveProvider::Openai => openai_audio_append(&bytes),
                     };
-                    if !send_json(&mut sink, &frame).await {
+                    let sent = tokio::select! {
+                        biased;
+                        () = stopped(&mut stop) => break LiveEndReason::User,
+                        sent = send_json(&mut sink, &frame) => sent,
+                    };
+                    if !sent {
                         emit(error_event(LiveErrorCode::NoNetwork));
                         break LiveEndReason::Error;
                     }
@@ -989,12 +1050,21 @@ async fn run_with_cap(
                     // Gemini detects barge-in itself. For OpenAI, cancel the
                     // response; truncating needs the played position, which
                     // only the webview knows (`openai_truncate` is for that).
-                    if provider == LiveProvider::Openai
-                        && !send_json(&mut sink, &openai_cancel_response()).await
-                    {
-                        emit(error_event(LiveErrorCode::NoNetwork));
-                        break LiveEndReason::Error;
+                    if provider == LiveProvider::Openai {
+                        let cancel = openai_cancel_response();
+                        let sent = tokio::select! {
+                            biased;
+                            () = stopped(&mut stop) => break LiveEndReason::User,
+                            sent = send_json(&mut sink, &cancel) => sent,
+                        };
+                        if !sent {
+                            emit(error_event(LiveErrorCode::NoNetwork));
+                            break LiveEndReason::Error;
+                        }
                     }
+                    // The webview drops the rest of the reply.
+                    plays_until = Instant::now();
+                    idle_at = plays_until + opts.idle;
                 }
             },
             msg = stream.next() => match msg {
@@ -1915,6 +1985,97 @@ mod tests {
         }));
         let sent = send_within(&mut stalled, &json!({}), Duration::from_millis(50)).await;
         assert!(!sent);
+    }
+
+    #[tokio::test]
+    async fn stop_is_not_held_up_by_a_stalled_socket() {
+        let addr = spawn_fake_server(|mut ws, _| async move {
+            let _ = next_text(&mut ws).await;
+            ws.send(setup_complete()).await.unwrap();
+            // Stop reading.
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        })
+        .await;
+        let (tx, rx) = mpsc::channel(8);
+        let (_events, emit) = sink();
+        let (ready_tx, ready_rx) = oneshot::channel::<Result<(), LiveError>>();
+        let driver = async move {
+            ready_rx.await.unwrap().unwrap();
+            let loud = 8_000i16.to_le_bytes().repeat(32_000);
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < deadline {
+                if tx.try_send(SessionIn::Audio(loud.clone())).is_err() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+            let stopped = Instant::now();
+            timeout(Duration::from_secs(1), tx.send(SessionIn::Stop))
+                .await
+                .expect("stop was not accepted")
+                .unwrap();
+            (stopped, tx)
+        };
+        let session = async {
+            let reason = run_with_cap(
+                LiveProvider::Gemini,
+                ApiKey::new(FAKE_KEY.into()),
+                cfg(LiveProvider::Gemini),
+                opts(addr),
+                rx,
+                &emit,
+                Some(ready_tx),
+                limits(30_000, 1_000),
+            )
+            .await;
+            (reason, Instant::now())
+        };
+        let ((reason, ended), (stopped, _tx)) = tokio::join!(session, driver);
+        assert_eq!(reason, LiveEndReason::User);
+        assert!(
+            ended - stopped < Duration::from_secs(4),
+            "{:?}",
+            ended - stopped
+        );
+    }
+
+    #[tokio::test]
+    async fn interrupting_a_reply_ends_its_playback_for_the_idle_timer() {
+        let addr = spawn_fake_server(|mut ws, _| async move {
+            let _ = next_text(&mut ws).await;
+            ws.send(setup_complete()).await.unwrap();
+            let reply = json!({"serverContent": {"modelTurn": {"parts": [
+                {"inlineData": {"data": B64.encode(vec![0u8; 48 * 4000]), "mimeType": "audio/pcm;rate=24000"}}
+            ]}}});
+            ws.send(Message::text(reply.to_string())).await.unwrap();
+            while ws.next().await.is_some() {}
+        })
+        .await;
+        let (tx, rx) = mpsc::channel(4);
+        let (events, emit) = sink();
+        let ev2 = events.clone();
+        let mut o = opts(addr);
+        o.idle = Duration::from_millis(200);
+        let t0 = Instant::now();
+        let driver = async move {
+            wait_for(&ev2, |e| !e.is_empty()).await;
+            tx.send(SessionIn::Interrupt).await.unwrap();
+            tx
+        };
+        let (reason, _tx) = tokio::join!(
+            run_with_cap(
+                LiveProvider::Gemini,
+                ApiKey::new(FAKE_KEY.into()),
+                cfg(LiveProvider::Gemini),
+                o,
+                rx,
+                &emit,
+                None,
+                limits(10_000, 1_000)
+            ),
+            driver
+        );
+        assert_eq!(reason, LiveEndReason::Idle);
+        assert!(t0.elapsed() < Duration::from_secs(3), "{:?}", t0.elapsed());
     }
 
     #[tokio::test]
