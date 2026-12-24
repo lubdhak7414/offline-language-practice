@@ -1,20 +1,21 @@
 # Offline Language Practice
 
-A desktop language-learning app that runs entirely on your machine — speech recognition, text-to-speech, and spaced-repetition flashcards, with no cloud calls and no account. Record yourself speaking a phrase, get it transcribed and graded for grammar, hear the correct pronunciation, and review vocabulary on a schedule that adapts to what you actually remember.
+A desktop language-learning app that runs entirely on your machine — speech recognition, text-to-speech, and spaced-repetition flashcards, with no account and no cloud calls unless you turn on the optional Live conversation. Record yourself speaking a phrase, get it transcribed and graded for grammar, hear the correct pronunciation, and review vocabulary on a schedule that adapts to what you actually remember.
 
-Everything happens on-device: the speech model, the voice synthesis, the grammar checker, and the scheduling algorithm all run locally, so it works on a plane with no wifi and never sends your voice or your study data anywhere.
+Everything happens on-device: the speech model, the voice synthesis, the grammar checker, and the scheduling algorithm all run locally, so it works on a plane with no wifi and does not send your voice or your study data anywhere. The one exception is the optional Live conversation screen, which is off until you turn it on and send audio only while a session runs.
 
 ![Offline Language Practice — the Practice screen with a read-aloud prompt, ready to record](docs/screenshot.png)
 
 ## Features
 
-- **Speaking practice** — pick a prompt, record yourself, and get scored: a sentence-level pronunciation score from CTC forced alignment, with words worth another listen marked, plus fluency (speaking rate, pauses, fillers) and grammar. Play your own recording back next to the voice's reading. About 120 built-in prompts across everyday conversation and job interviews, at three levels.
+- **Speaking practice** — pick a prompt, record yourself, and get scored: a sentence-level pronunciation score from CTC forced alignment, with words worth another listen marked, plus fluency (speaking rate, pauses, fillers) and grammar. Play your own recording back next to the voice's reading. About 240 built-in prompts across everyday conversation and job interviews, at three levels, and you can add your own. A daily speaking goal, a streak that counts speaking, and weekly trends on the Progress screen show whether it is sticking.
 - **Speech recognition** — transcription runs locally via a Wav2Vec2 ONNX model.
 - **Grammar checking** — transcripts, or anything you type, are checked by a local offline linter with in-place suggestions.
 - **Text-to-speech** — hear correct pronunciation via a local neural voice (Piper).
 - **Spaced repetition** — review scheduled by FSRS-6, the memory model behind modern Anki, fitted to your own history. Daily caps (optionally per deck), tags, suspend, bury and undo; review one deck or all of them.
 - **Your data stays yours** — JSON export that round-trips full review history and FSRS state, CSV/TSV for Anki, and whole-database backup and restore. CSV export gives a card beginning with `=`, `+`, `-` or `@` a leading apostrophe so spreadsheets show it as text instead of running it as a formula. TSV is written verbatim — use it for Anki, which would otherwise show the apostrophe. JSON export is unchanged.
-- **Offline by default** — the only network requests are downloading the models, and checking github.com for a new version if you turn that on (it is off unless you do). Everything works with the network off.
+- **Offline by default** — everything above works with the network off. The network is used for downloading the models, for checking github.com for a new version if you turn that on (it is off unless you do), and for the optional Live conversation below.
+- **Live conversation (optional, online, off by default)** — a separate screen where you talk with a cloud speech model, Google Gemini or OpenAI, as an everyday chat or a practice job interview. It appears only after you turn it on in Settings, accept a notice, and add your own API key; the provider bills you directly. While a session runs, your microphone audio goes to the provider you chose, and a banner on every screen says so. Besides model downloads and update checks, it is the only use of the network. It does not score your pronunciation; Practice does that on your computer. See SECURITY.md for what is sent and where the key is kept.
 
 ## Why this was interesting to build
 
@@ -37,6 +38,13 @@ Installers are on the [Releases page](https://github.com/lubdhak7414/offline-lan
 The files are not code-signed, so macOS and Windows warn before the first launch. SECURITY.md explains why, how to get past the warning, and how to check a download against `SHA256SUMS` and its build attestation. The app downloads its speech models on first run.
 
 ## Quick start
+
+On Cargo 1.100 and newer, a fresh build panics in the `ort-sys` build script
+until these directories exist (add `release` for release builds):
+
+```bash
+mkdir -p src-tauri/target/debug/build/examples src-tauri/target/debug/build/deps
+```
 
 To run from source instead:
 

@@ -10,6 +10,11 @@ manifest := "src-tauri/Cargo.toml"
 default:
     @just --list
 
+# ort-sys links into these, and Cargo 1.100 no longer creates them.
+ort-dirs:
+    mkdir -p src-tauri/target/debug/build/examples src-tauri/target/debug/build/deps
+    mkdir -p src-tauri/target/release/build/examples src-tauri/target/release/build/deps
+
 # Format Rust in place.
 fmt:
     cargo fmt --manifest-path {{manifest}}
@@ -20,23 +25,23 @@ check: fmt-check lint test
 fmt-check:
     cargo fmt --manifest-path {{manifest}} --check
 
-lint:
+lint: ort-dirs
     cargo clippy --manifest-path {{manifest}} --locked --all-targets -- -D warnings
 
 # Rust and frontend suites. Network-tagged tests stay out; see `test-net`.
-test:
+test: ort-dirs
     cargo test --manifest-path {{manifest}} --locked --all-targets
     npm test
 
 # The handful of tests that actually talk to Hugging Face. Run after
 # re-pinning a model revision — they are the only check that the pinned
 # URLs still resolve and still hash to what the catalog claims.
-test-net:
+test-net: ort-dirs
     cargo test --manifest-path {{manifest}} --lib network_ -- --ignored --nocapture
 
 # Backup -> restore -> restart against the real debug binary, on a private
 # headless compositor with a scratch XDG home. Linux only; needs weston.
-e2e-restore:
+e2e-restore: ort-dirs
     cargo build --manifest-path {{manifest}}
     scripts/restore-e2e.sh
 

@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for looking. This is an offline English-practice app: conversation
-practice and interview practice, running entirely on the user's machine.
+practice and interview practice, running on the user's machine, with one optional online screen.
 
 ## Scope
 
@@ -11,16 +11,28 @@ finding, licensing, hashing and shipping a new model for each subsystem.
 Multi-language support is out of scope; a fork is a reasonable answer.
 
 Anything that sends user audio, transcripts or review history off the machine
-is out of scope too. The only network requests the app makes are downloading
-model files from a pinned URL and, only if the user opts in (or presses Check
-now), asking this repository's GitHub Releases for a newer version. Keep it
-that way: a new request needs the same opt-in and a SECURITY.md entry.
+is out of scope, with one exception: the optional Live conversation screen
+(docs/live-conversation.md). It is off by default, needs the user's own API
+key and a recorded consent, and sends audio only while a session runs. The
+other network requests are downloading model files from a pinned URL and,
+only if the user opts in (or presses Check now), asking this repository's
+GitHub Releases for a newer version. Keep it that way: a new request needs
+the same opt-in and a SECURITY.md entry, a new Live provider host needs both
+plus a consent version bump, and nothing may add a remote origin to the
+Content Security Policy. Network code belongs in Rust, not the web view.
 
 ## Getting set up
 
-Requires Rust 1.90 or newer, Node 22.22.2 or newer, and `cmake` (the
+Requires Rust 1.94 or newer, Node 22.22.2 or newer, and `cmake` (the
 bundled espeak build needs it). On Linux also install the Tauri system
 dependencies listed in `.github/workflows/ci.yml`.
+
+On Cargo 1.100 and newer, a fresh build panics in the `ort-sys` build script
+until these directories exist (add `release` for release builds):
+
+```bash
+mkdir -p src-tauri/target/debug/build/examples src-tauri/target/debug/build/deps
+```
 
 ```bash
 npm install
@@ -62,7 +74,7 @@ These exist because breaking them has already cost real debugging time.
 too, so an unreferenced `pub` item is a hard error, not a warning. A helper
 written "for the next commit" will fail the build.
 
-**The minimum Rust version is 1.90**, the highest any dependency needs. CI
+**The minimum Rust version is 1.94**, the highest any dependency needs. CI
 builds on exactly that version, so a dependency bump that raises it fails
 until `rust-version` in `src-tauri/Cargo.toml` is raised too.
 
@@ -86,6 +98,17 @@ plus its entry in `generate_handler!`), then `src/ipc/types.ts`,
 `src/ipc/commands.ts` and `src/ipc/mock.ts`. `contract.test.ts` fails
 otherwise, by design. Nothing outside `src/ipc/` may call `invoke` or
 `listen`.
+
+**Built-in prompts are letters only.** A read-aloud target in
+`prompts_seed.rs` must be plain A-Z and apostrophes (write numbers and times
+as words), because the recogniser cannot produce digits or accents and the
+prompt could never match. A test enforces it. Use American spelling in the
+wording, add new ids at the end of their category, and never reuse or renumber
+one: practice history refers to prompts by id.
+
+**A new screen or state gets an accessibility check.** `src/test/axe.ts` has
+`expectNoA11yViolations(container)`; call it in the component test. After
+changing colours in `tokens.css`, run `node scripts/contrast.mjs`.
 
 **Every phase stays green without model files.** New logic belongs in pure
 modules or in-memory SQLite tests. Tests that need the network are

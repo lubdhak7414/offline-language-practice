@@ -8,6 +8,10 @@ import { friendlyMicError, friendlyTtsError } from "../lib/errors";
 import { describeMicLevel } from "../lib/micLevel";
 import { applyTheme } from "../lib/theme";
 import { ModelDownloads, formatBytes } from "../components/ModelDownloads";
+import { LiveSettings } from "../components/LiveSettings";
+import { NumberSetting } from "../components/NumberSetting";
+import { liveActive, liveEnabled } from "../app/liveState";
+import { LIVE_MIC_BUSY } from "../lib/live";
 import type {
   AvailableUpdate,
   BackupInfo,
@@ -114,6 +118,8 @@ export function Settings(props: { announce: (msg: string) => void }) {
         const saved = await ipc().setPreferences(next);
         setPrefsState(saved);
         applyTheme(saved.theme);
+        // The nav item and the Live route follow the saved value.
+        liveEnabled.value = saved.live_enabled;
       } catch (e) {
         setError(String(e));
       }
@@ -136,6 +142,10 @@ export function Settings(props: { announce: (msg: string) => void }) {
   const testMic = useCallback(
     async (deviceId: string) => {
       if (micTestingRef.current) return;
+      if (liveActive.value) {
+        setMicResult(LIVE_MIC_BUSY);
+        return;
+      }
       micTestingRef.current = true;
       setMicTesting(true);
       setMicResult("Listening… say something.");
@@ -550,7 +560,8 @@ export function Settings(props: { announce: (msg: string) => void }) {
       <section class="settings-section">
         <h2>Updates</h2>
         <p>
-          This app only goes online to download the speech models you ask for.
+          This app goes online to download the speech models you ask for, to check for updates if
+          you turn that on below, and for live conversation if you turn that on in its own section.
           Checking for updates is off unless you turn it on.
         </p>
         <div class="row">
@@ -595,6 +606,8 @@ export function Settings(props: { announce: (msg: string) => void }) {
           onRestart={() => void restartApp()}
         />
       </section>
+
+      <LiveSettings prefs={prefs} savePrefs={savePrefs} />
 
       <section class="settings-section">
         <h2>Appearance</h2>
@@ -712,49 +725,4 @@ function UpdateStatusView(props: {
     case "error":
       return <p class="notice notice-error">{status.message}</p>;
   }
-}
-
-/**
- * A whole-number preference saved when the edit is committed (blur, Enter,
- * the spinner), not on every keystroke: typing "25" used to save 2 and then
- * 25, and clearing the field saved 0 because `Number("")` is 0. Anything that
- * is not a whole number goes back to the stored value. Range clamping stays
- * the backend's job; the stored value comes back through `value`.
- */
-function NumberSetting(props: {
-  id: string;
-  min: number;
-  max?: number;
-  value: number;
-  onCommit: (n: number) => void;
-}) {
-  const { id, min, max, value, onCommit } = props;
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
-  return (
-    <input
-      id={id}
-      type="number"
-      inputMode="numeric"
-      min={min}
-      max={max}
-      value={draft}
-      onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
-      onChange={(e) => {
-        const el = e.target as HTMLInputElement;
-        const raw = el.value.trim();
-        if (!/^\d+$/.test(raw)) {
-          // Also on the element: if the typing and this revert render
-          // together, the draft never visibly changed and Preact leaves
-          // the stale text in the box.
-          el.value = String(value);
-          setDraft(String(value));
-          return;
-        }
-        const n = Number(raw);
-        if (n === value) return;
-        onCommit(n);
-      }}
-    />
-  );
 }

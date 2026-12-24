@@ -29,6 +29,11 @@ import type {
   ImportSummary,
   Ipc,
   LintReport,
+  LiveErrorCode,
+  LiveEvent,
+  LiveProvider,
+  LiveStatus,
+  LiveStorage,
   ModelGroup,
   ModelStatus,
   NextPromptArgs,
@@ -52,6 +57,7 @@ import type {
   UpdateInfo,
   VoiceInfo,
 } from "./types";
+import { DEFAULT_LIVE_MODEL, LIVE_CONSENT_VERSION, isValidLiveModel } from "../lib/live";
 import { CUSTOM_TOPIC, MAX_CUSTOM_PROMPTS, validateCustomPrompt } from "../lib/customPrompt";
 
 export type MockDeck = { id: string; name: string };
@@ -102,12 +108,51 @@ export type MockOptions = {
     available?: AvailableUpdate | null;
     bundle?: string | null;
   };
+  /** The fake live session. */
+  live?: {
+    /** Keys already stored, by provider (storage follows `keychain`). */
+    keys?: LiveProvider[];
+    /** False simulates a desktop with no Secret Service: keys last this run only. Default true. */
+    keychain?: boolean;
+    /**
+     * What a started session plays, in order, one event per `stepMs`.
+     * Default is a short exchange ending in a usage report; `[]` plays nothing,
+     * and a test can push its own events with `mock.liveSim.emit`.
+     */
+    script?: LiveEvent[];
+    /** Milliseconds between scripted events. Default 0 (one macrotask each). */
+    stepMs?: number;
+    /** What `liveTestKey` answers for a stored key. Default `{ ok: true, code: null }`. */
+    testResult?: { ok: boolean; code: LiveErrorCode | null };
+  };
 };
 
 export type MockIpc = Ipc & {
   /** Every call made, in order — for asserting what the UI actually asked for. */
   calls: Array<{ name: keyof Ipc; args: unknown[] }>;
+  /** Hooks into the fake live session, for tests. */
+  liveSim: {
+    /** Push an event to the running session, as the provider would. No-op when none runs. */
+    emit(ev: LiveEvent): void;
+    /** The running session's id, or null. */
+    sessionId(): string | null;
+    /** Audio frames `liveSendAudio` accepted. */
+    frames(): number;
+  };
 };
+
+/** A short, realistic exchange: the learner speaks, the partner answers, usage follows. */
+export const DEFAULT_LIVE_SCRIPT: LiveEvent[] = [
+  { kind: "user_text", text: "Hello, how", done: false },
+  { kind: "user_text", text: " are you today?", done: false },
+  { kind: "user_text", text: "", done: true },
+  { kind: "model_text", text: "I am well, thank you. ", done: false },
+  { kind: "audio", pcm16_base64: "AAAAAA==" },
+  { kind: "model_text", text: "What did you do this morning?", done: false },
+  { kind: "model_text", text: "", done: true },
+  { kind: "turn_done" },
+  { kind: "usage", input_tokens: 1200, output_tokens: 800 },
+];
 
 export function makePrompt(over: Partial<PromptView> = {}): PromptView {
   return {
@@ -176,8 +221,16 @@ export function sanitizePrefs(p: Preferences): Preferences {
     // so a malformed save can never turn update checks on.
     check_updates: p.check_updates === true,
     practice_goal_attempts: clamp(p.practice_goal_attempts, 0, 100),
-    // prefs.rs: trimmed, and an id over 256 characters falls back to the default mic.
-    mic_device_id: p.mic_device_id.trim().length > 256 ? "" : p.mic_device_id.trim(),
+    // prefs.rs: trimmed, and an id over 256 characters (code points, as
+    // `chars().count()` counts them, not UTF-16 units) falls back to the default mic.
+    mic_device_id: [...p.mic_device_id.trim()].length > 256 ? "" : p.mic_device_id.trim(),
+    // Live conversation: anything but `true` is off, an unknown provider is
+    // Gemini, a model id outside `^[A-Za-z0-9._-]{1,64}$` is the default.
+    live_enabled: p.live_enabled === true,
+    live_provider: oneOf(p.live_provider, ["gemini", "openai"] as const, "gemini"),
+    live_model: isValidLiveModel(p.live_model) ? p.live_model : DEFAULT_LIVE_MODEL,
+    live_consented_version: clamp(p.live_consented_version, 0, 1000),
+    live_max_minutes: clamp(p.live_max_minutes, 1, 30),
   };
 }
 
@@ -249,6 +302,12 @@ const DEFAULT_PREFERENCES: Preferences = {
   check_updates: false,
   practice_goal_attempts: 5,
   mic_device_id: "",
+  // Mirrors the backend defaults: live conversation is off and unconsented.
+  live_enabled: false,
+  live_provider: "gemini",
+  live_model: DEFAULT_LIVE_MODEL,
+  live_consented_version: 0,
+  live_max_minutes: 10,
 };
 
 /** ~30 days of daily counts with a couple of gaps, so charts have to cope. */
@@ -434,8 +493,60 @@ export function createMockIpc(options: MockOptions = {}): MockIpc {
     );
   };
 
+  // Mirrors live.rs / lib.rs `live_*`: the key store, one session at a time,
+  // and the order of refusals in `live_start`. No socket exists here; the
+  // scripted events stand in for what the provider would send.
+  const keychainAvailable = options.live?.keychain ?? true;
+  const keyStorage = new Map<LiveProvider, LiveStorage>();
+  for (const p of options.live?.keys ?? []) keyStorage.set(p, keychainAvailable ? "keychain" : "session");
+  type LiveSim = { id: string; onEvent: (ev: LiveEvent) => void };
+  let liveSession: LiveSim | null = null;
+  let liveSeq = 0;
+  let liveFrames = 0;
+  const liveTick = () => new Promise<void>((r) => setTimeout(r, options.live?.stepMs ?? 0));
+
+  const liveStatusNow = (): LiveStatus => ({
+    enabled: preferences.live_enabled,
+    consent_current: preferences.live_consented_version >= LIVE_CONSENT_VERSION,
+    consented_version: preferences.live_consented_version,
+    provider: preferences.live_provider as LiveProvider,
+    model: preferences.live_model,
+    max_minutes: preferences.live_max_minutes,
+    keychain_available: keychainAvailable,
+    active: liveSession !== null,
+    // Never a key and never a masked prefix: state only.
+    keys: (["gemini", "openai"] as const).map((provider) => ({
+      provider,
+      has_key: keyStorage.has(provider),
+      storage: keyStorage.get(provider) ?? "none",
+    })),
+  });
+
+  const endLive = (reason: "user" | "disabled") => {
+    const s = liveSession;
+    if (!s) return;
+    liveSession = null;
+    s.onEvent({ kind: "ended", reason });
+  };
+
+  const playLiveScript = async (s: LiveSim) => {
+    for (const ev of options.live?.script ?? DEFAULT_LIVE_SCRIPT) {
+      await liveTick();
+      if (liveSession !== s) return;
+      s.onEvent(ev);
+    }
+  };
+
   return {
     calls,
+
+    liveSim: {
+      emit(ev) {
+        liveSession?.onEvent(ev);
+      },
+      sessionId: () => liveSession?.id ?? null,
+      frames: () => liveFrames,
+    },
 
     transcribePcm(pcm, sampleRate, onPartial) {
       const text = options.transcript ?? "HELLO WORLD";
@@ -592,6 +703,8 @@ export function createMockIpc(options: MockOptions = {}): MockIpc {
       // returned value pass every test.
       preferences = sanitizePrefs(prefs);
       voice = preferences.tts_voice;
+      // lib.rs set_preferences: turning live conversation off stops a running session.
+      if (!preferences.live_enabled) endLive("disabled");
       return record("setPreferences", [prefs], { ...preferences });
     },
 
@@ -1077,6 +1190,102 @@ export function createMockIpc(options: MockOptions = {}): MockIpc {
         return refuse("restartApp", [], "UPDATE_NONE: nothing has been installed to restart into");
       }
       return record("restartApp", [], undefined as void);
+    },
+
+    liveStatus() {
+      return record("liveStatus", [], liveStatusNow());
+    },
+
+    liveSetKey(provider, key) {
+      if (key.trim() === "") return refuse("liveSetKey", [provider, key], "the key is empty");
+      // The key is stored and never echoed: the status carries state only.
+      keyStorage.set(provider, keychainAvailable ? "keychain" : "session");
+      return record("liveSetKey", [provider, key], liveStatusNow());
+    },
+
+    liveClearKey(provider) {
+      keyStorage.delete(provider);
+      return record("liveClearKey", [provider], liveStatusNow());
+    },
+
+    liveTestKey(provider) {
+      // Explicit click only. lib.rs refuses unless live is on and consented
+      // (the key goes to the provider), then when there is no key to send.
+      if (!preferences.live_enabled) {
+        return refuse("liveTestKey", [provider], "LIVE_DISABLED: live conversation is turned off");
+      }
+      if (preferences.live_consented_version < LIVE_CONSENT_VERSION) {
+        return refuse(
+          "liveTestKey",
+          [provider],
+          "LIVE_CONSENT_REQUIRED: accept the live conversation notice first",
+        );
+      }
+      if (!keyStorage.has(provider)) {
+        return refuse("liveTestKey", [provider], "LIVE_NO_KEY: no key is saved for this provider");
+      }
+      return record("liveTestKey", [provider], options.live?.testResult ?? { ok: true, code: null });
+    },
+
+    liveStart(provider, scenario, onEvent) {
+      // lib.rs live_start, in its order, all before any socket: disabled,
+      // consent, busy, key. The call is still recorded, as the backend still receives it.
+      if (!preferences.live_enabled) {
+        return refuse("liveStart", [provider, scenario], "LIVE_DISABLED: live conversation is turned off");
+      }
+      if (preferences.live_consented_version < LIVE_CONSENT_VERSION) {
+        return refuse(
+          "liveStart",
+          [provider, scenario],
+          "LIVE_CONSENT_REQUIRED: accept the live conversation notice first",
+        );
+      }
+      if (liveSession) {
+        return refuse("liveStart", [provider, scenario], "LIVE_BUSY: a live session is already running");
+      }
+      if (!keyStorage.has(provider)) {
+        return refuse("liveStart", [provider, scenario], "LIVE_NO_KEY: no key is saved for this provider");
+      }
+      if (options.fail && "liveStart" in options.fail) {
+        return record("liveStart", [provider, scenario], undefined as never);
+      }
+      liveSeq += 1;
+      const session: LiveSim = { id: `live-session-${liveSeq}`, onEvent };
+      liveSession = session;
+      liveFrames = 0;
+      // Events begin after the start call has returned, as they do over a channel.
+      void Promise.resolve().then(() => playLiveScript(session));
+      return record("liveStart", [provider, scenario], {
+        session_id: session.id,
+        input_sample_rate: provider === "gemini" ? 16000 : 24000,
+        output_sample_rate: 24000,
+      });
+    },
+
+    liveSendAudio(sessionId, pcm16) {
+      // lib.rs live_send_audio: a mismatch or no session is LIVE_NO_SESSION.
+      if (!liveSession || liveSession.id !== sessionId) {
+        return refuse("liveSendAudio", [sessionId, pcm16], "LIVE_NO_SESSION: no such live session");
+      }
+      liveFrames += 1;
+      return record("liveSendAudio", [sessionId, pcm16], undefined as void);
+    },
+
+    liveInterrupt(sessionId) {
+      if (!liveSession || liveSession.id !== sessionId) {
+        return refuse("liveInterrupt", [sessionId], "LIVE_NO_SESSION: no such live session");
+      }
+      // The provider answers an interrupt with its own `interrupted` event.
+      liveSession.onEvent({ kind: "interrupted" });
+      return record("liveInterrupt", [sessionId], undefined as void);
+    },
+
+    liveStop(sessionId) {
+      if (!liveSession || liveSession.id !== sessionId) {
+        return refuse("liveStop", [sessionId], "LIVE_NO_SESSION: no such live session");
+      }
+      endLive("user");
+      return record("liveStop", [sessionId], undefined as void);
     },
   };
 }

@@ -8,6 +8,24 @@ Notable changes to this project. The format follows
 
 ### Added
 
+- **Live conversation (optional, online).** A new screen for talking with a
+  cloud speech model, Google Gemini or OpenAI, as an everyday chat or a
+  practice job interview. It is off by default: you turn it on in Settings,
+  accept a notice, and save your own API key; the provider bills you
+  directly, and a longest-session limit (default 10 minutes, 1 to 30) caps
+  every session. Audio goes to the provider only while a session runs, and a
+  banner on every screen says so. Keys are kept in your operating system's
+  keychain, or in memory for that run if none is available, and never in the
+  database, backups or diagnostics. It does not score pronunciation, and it
+  never touches your practice history, reviews or statistics. The provider
+  connection details are untested against live services until a release
+  spike. See SECURITY.md.
+
+- **More practice prompts.** The built-in set doubles to about 240 prompts,
+  with new topics such as housing, banking, family, hobbies and
+  situational interview questions. Your history is untouched, and a prompt's
+  wording now uses American spelling to match the default grammar dialect.
+
 - **Session summary.** From your second attempt in a sitting, Practice shows
   how it is going: attempts, time, average pronunciation and speaking rate
   where they were measured, and the words worth another listen most often.
@@ -79,6 +97,15 @@ Notable changes to this project. The format follows
 
 ### Fixed
 
+- **A crash followed by a restore no longer damages either database.** The
+  unfinished-write file left by a crash now stays with the database it
+  belongs to instead of being applied to the restored one.
+- **A failed restore is no longer installed.** A restore that ran out of disk
+  space or was interrupted could leave a partial copy that replaced your
+  database at the next start. The copy is now checked before it is used.
+- **Restoring a backup keeps its newest rows.** Rows still held in the
+  backup's write-ahead log (as in `app.db.bak` after a crash) were left out.
+
 - **Chosen theme applies at launch.** A light or dark theme picked in Settings
   was only applied once Settings was opened; after a restart the app followed
   the system setting until then. The app shell now applies it on start.
@@ -106,6 +133,13 @@ Notable changes to this project. The format follows
 - **Streak counts speaking practice.** A day counts if you reviewed a card or
   recorded a practice attempt. Before, only card reviews counted, so someone
   who practised speaking every day had no streak.
+
+### Security
+
+- The bundled SQLite is now 3.54.1, which fixes a flaw (CVE-2026-119375) where
+  opening a crafted database and `-wal` file, for example when restoring a backup
+  from someone else, could read stray memory. Building from source now needs
+  Rust 1.94.
 
 ## [0.1.0] — 2026-09-28
 

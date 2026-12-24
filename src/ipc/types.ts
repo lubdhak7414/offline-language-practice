@@ -277,6 +277,16 @@ export type Preferences = {
   practice_goal_attempts: number;
   /** A browser microphone id; empty is the system default. */
   mic_device_id: string;
+  /** Live conversation (online). Off by default. */
+  live_enabled: boolean;
+  /** `gemini` | `openai`. */
+  live_provider: string;
+  /** Provider model id, `^[A-Za-z0-9._-]{1,64}$`. Chosen here, never per session. */
+  live_model: string;
+  /** The consent text version the learner accepted; 0 = never. */
+  live_consented_version: number;
+  /** Hard cap on one live session, 1..=30 minutes. */
+  live_max_minutes: number;
 };
 
 export type DailyLimits = {
@@ -411,6 +421,60 @@ export type UpdateEvent =
   | { kind: "verifying" }
   | { kind: "installing" }
   | { kind: "installed" };
+
+// ─── Live conversation (online) ────────────────────────────────────────
+//
+// Mirrors `live.rs` and the live commands in `lib.rs`. Fields are plain
+// snake_case, as everywhere else; `LiveEvent` is tagged by `kind`.
+
+export type LiveProvider = "gemini" | "openai";
+export type LiveScenario = "conversation" | "interview";
+export type LiveStorage = "keychain" | "session" | "none";
+export type LiveEndReason = "user" | "cap" | "idle" | "provider" | "error" | "disabled";
+export type LiveErrorCode =
+  | "no_network"
+  | "auth"
+  | "forbidden"
+  | "quota"
+  | "timeout"
+  | "provider"
+  | "unknown";
+
+export type KeyState = { provider: LiveProvider; has_key: boolean; storage: LiveStorage };
+
+/** Key-storage state and settings only: never a key, never a masked prefix. */
+export type LiveStatus = {
+  enabled: boolean;
+  consent_current: boolean;
+  consented_version: number;
+  provider: LiveProvider;
+  model: string;
+  max_minutes: number;
+  keychain_available: boolean;
+  active: boolean;
+  keys: KeyState[];
+};
+
+export type LiveKeyTest = { ok: boolean; code: LiveErrorCode | null };
+
+/** input_sample_rate: 16000 (Gemini), 24000 (OpenAI). output_sample_rate: 24000 for both. */
+export type LiveStarted = {
+  session_id: string;
+  input_sample_rate: number;
+  output_sample_rate: number;
+};
+
+export type LiveEvent =
+  | { kind: "audio"; pcm16_base64: string }
+  | { kind: "user_text"; text: string; done: boolean }
+  | { kind: "model_text"; text: string; done: boolean }
+  | { kind: "interrupted" }
+  | { kind: "turn_done" }
+  | { kind: "usage"; input_tokens: number | null; output_tokens: number | null }
+  | { kind: "go_away"; time_left_secs: number | null }
+  | { kind: "warning"; remaining_secs: number }
+  | { kind: "ended"; reason: LiveEndReason }
+  | { kind: "error"; code: LiveErrorCode; message: string };
 
 /**
  * Every backend command, in one place.
@@ -554,4 +618,27 @@ export type Ipc = {
   installUpdate(onEvent: (ev: UpdateEvent) => void): Promise<void>;
   /** Relaunch into the installed update. Refused before an install. */
   restartApp(): Promise<void>;
+
+  // --- live conversation (online) ---
+  /** Key-storage state and settings. No key is read, no socket is opened. */
+  liveStatus(): Promise<LiveStatus>;
+  /** Store the learner's key. The key is never echoed back. */
+  liveSetKey(provider: LiveProvider, key: string): Promise<LiveStatus>;
+  liveClearKey(provider: LiveProvider): Promise<LiveStatus>;
+  /** One authenticated request to the provider. Only from an explicit click. */
+  liveTestKey(provider: LiveProvider): Promise<LiveKeyTest>;
+  /**
+   * Open a session. Rejects with `LIVE_DISABLED:`, `LIVE_CONSENT_REQUIRED:`,
+   * `LIVE_BUSY:` or `LIVE_NO_KEY:`, in that order, before any socket exists.
+   * The model comes from preferences, never from the caller.
+   */
+  liveStart(
+    provider: LiveProvider,
+    scenario: LiveScenario,
+    onEvent: (ev: LiveEvent) => void,
+  ): Promise<LiveStarted>;
+  /** Raw PCM16 little-endian bytes at `input_sample_rate`; `LIVE_NO_SESSION:` on a mismatch. */
+  liveSendAudio(sessionId: string, pcm16: Uint8Array): Promise<void>;
+  liveInterrupt(sessionId: string): Promise<void>;
+  liveStop(sessionId: string): Promise<void>;
 };

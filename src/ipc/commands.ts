@@ -28,6 +28,10 @@ import type {
   ImportDataArgs,
   ImportSummary,
   Ipc,
+  LiveEvent,
+  LiveKeyTest,
+  LiveStarted,
+  LiveStatus,
   LintDiagnostic,
   LintReport,
   DeckDeleteMode,
@@ -278,6 +282,44 @@ export const tauriIpc: Ipc = {
 
   restartApp() {
     return invoke<void>("restart_app", {});
+  },
+
+  liveStatus() {
+    return invoke<LiveStatus>("live_status", {});
+  },
+
+  liveSetKey(provider, key) {
+    return invoke<LiveStatus>("live_set_key", { provider, key });
+  },
+
+  liveClearKey(provider) {
+    return invoke<LiveStatus>("live_clear_key", { provider });
+  },
+
+  liveTestKey(provider) {
+    return invoke<LiveKeyTest>("live_test_key", { provider });
+  },
+
+  async liveStart(provider, scenario, onEvent) {
+    const channel = new Channel<LiveEvent>();
+    channel.onmessage = onEvent;
+    return invoke<LiveStarted>("live_start", { provider, scenario, channel });
+  },
+
+  liveSendAudio(sessionId, pcm16) {
+    // A top-level typed array becomes a raw request body (a nested one would
+    // be turned into a JSON number array); the session id rides in a header.
+    return invoke<void>("live_send_audio", pcm16, {
+      headers: { "x-live-session": sessionId },
+    });
+  },
+
+  liveInterrupt(sessionId) {
+    return invoke<void>("live_interrupt", { sessionId });
+  },
+
+  liveStop(sessionId) {
+    return invoke<void>("live_stop", { sessionId });
   },
 
   undoReview() {

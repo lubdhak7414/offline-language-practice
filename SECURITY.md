@@ -10,23 +10,76 @@ concept helps; a working exploit is not required and is not expected.
 
 ## What this app does and does not do
 
-It is an offline desktop app. It has no account, no server, no telemetry, and
-no analytics. Practice audio, transcripts and review history stay in a local
-SQLite database and are never transmitted.
+It is an offline desktop app by default. It has no account, no server, no
+telemetry, and no analytics. Practice audio, transcripts and review history
+stay in a local SQLite database. Nothing in Practice, Review or Progress is
+transmitted.
 
-The app makes network requests in exactly two situations. The first is
+The app makes network requests in exactly three situations. The first is
 downloading model files, during first-run onboarding or from Settings. Those
 requests go to `huggingface.co` over HTTPS. The second is checking for
 updates, which is **off unless you turn it on**, plus pressing Settings →
-Check now. That request goes to `github.com` over HTTPS. Everything else —
+Check now. That request goes to `github.com` over HTTPS. The third is the
+optional Live conversation screen, described next. Everything else —
 speech recognition, speech synthesis, grammar checking, scheduling — runs
 on-device with the network off.
+
+## Live conversation (optional, online)
+
+Live conversation is off by default and invisible until you turn it on in
+Settings, accept a notice, and save your own API key for Google Gemini or
+OpenAI. It does not score pronunciation and never writes to practice
+attempts, sessions, reviews or statistics.
+
+- **When audio leaves the device.** Only while a live session runs. The
+  app opens a secure WebSocket (`wss://`) to the provider you chose, sends
+  your microphone audio, and plays back the spoken reply. A banner reading
+  "Live: audio is leaving this device" with a Stop button shows on every
+  screen for as long as a session runs. Nothing is sent at startup, from
+  other screens, or when no session is running.
+- **Hosts.** `generativelanguage.googleapis.com` (Gemini) or
+  `api.openai.com` (OpenAI), whichever you chose. The Test key button in
+  Settings sends one HTTPS request to the same host with your key, so you can
+  check it works; it sends no audio.
+- **What the provider receives.** Your key (the Gemini connection carries it
+  as a `key=` parameter in the connection address, the OpenAI one as an
+  `Authorization` header; both are UNVERIFIED against live providers until
+  the release spike), the model name from Settings, a short built-in
+  instruction describing the scenario you picked (conversation or interview),
+  and your microphone audio for the session. It sends back audio, transcripts
+  and usage figures. What the provider does with that content is governed by
+  your agreement with them; the in-app notice says Google's free tier may use
+  content to improve its products, which is also UNVERIFIED against current
+  terms. You are billed by the provider, and the longest-session limit in
+  Settings (1 to 30 minutes, default 10) stops every session.
+- **Consent.** Turning the feature on is not enough. A start is refused
+  until you accept the notice, and the acceptance is stored as a version
+  number. When the notice text changes, the version rises and you are asked
+  again. Turning the feature off, or withdrawing consent, ends a running
+  session at once.
+- **Limits.** One session at a time. A session ends at the time cap, after
+  120 seconds of silence, when the provider ends it, or when you press Stop.
+- **No recording.** Audio is not saved by the app. Transcripts are held in
+  memory for the session and are not written to the database. Audio,
+  transcripts and keys are never logged. Provider error text is scrubbed of
+  keys before it reaches the screen.
+- **Where the key is kept.** In your operating system's keychain (macOS
+  Keychain, Windows Credential Manager, or Secret Service such as GNOME
+  Keyring or KWallet on Linux). If no keychain is usable, the key is held in
+  memory for that run only, the app says so, and you enter it again next time.
+  There is no plaintext file. The key is never in the SQLite database,
+  `app_settings`, a backup, the diagnostics report, a log, or the app's
+  preferences as the web view sees them; the web view can save or remove a
+  key but cannot read one back. The Rust side reads it only when you start a
+  session or press Test key. The keychain backends on macOS and Windows have
+  not been exercised by the maintainer, and the Linux backend has not been
+  tested against a real Secret Service yet.
 
 Settings → Diagnostics can save a text report to a file you choose, for
 attaching to a bug report. It is written locally and never sent by the app.
 It holds the version, platform, model status, settings and counts of decks,
 cards, reviews and practice attempts. It leaves out recordings, transcripts,
-card and prompt text, and the microphone's name.
+card and prompt text, the microphone's name, and any API key.
 
 ## Model integrity
 
@@ -124,7 +177,10 @@ draft or a pre-release.
   (`app.security.csp` in `src-tauri/tauri.conf.json`). `object-src` is
   `none`, `frame-ancestors` is `none`, and `connect-src` does not include
   any remote origin — the webview cannot reach the network at all. Model
-  downloads and update checks happen in Rust, not in the webview.
+  downloads, update checks and the Live conversation connection all happen
+  in Rust, not in the webview, so Live conversation did not change the
+  policy: no `wss:` or other remote origin was added, and none should be.
+  The Live screen's capabilities and plugin permissions are unchanged too.
 - The web view holds no updater capability. `updater:*` permissions are not
   granted; checks and installs go through the app's own Rust commands.
 - The frontend holds no SQL capability. `sql:*` permissions are deliberately
