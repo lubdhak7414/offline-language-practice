@@ -326,8 +326,8 @@ pub async fn practice_daily(
                 day: day_start_unix(day, tz, cutoff),
                 attempts: acc.attempts,
                 scored: acc.pron.1,
-                avg_pron: (acc.pron.1 > 0).then(|| acc.pron.0 / acc.pron.1 as f64),
-                avg_wpm: (acc.wpm.1 > 0).then(|| acc.wpm.0 / acc.wpm.1 as f64),
+                avg_pron: (acc.pron.1 > 0).then_some(acc.pron.0 / acc.pron.1 as f64),
+                avg_wpm: (acc.wpm.1 > 0).then_some(acc.wpm.0 / acc.wpm.1 as f64),
             });
         }
     }
