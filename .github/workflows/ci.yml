@@ -196,7 +196,9 @@ jobs:
             cargo_target_dir: /tmp/cargo-target
           # espeak-ng's data compiler truncates paths through a fixed-size
           # buffer, and the runner's default workspace path is already long.
-          - os: windows-latest
+          # Not windows-latest: its VS 2026 compiler (MSVC 14.52) rejects the
+          # `__has_include_next` in espeak-ng's compat headers (C7780).
+          - os: windows-2022
             cargo_target_dir: C:\ct
     env:
       CARGO_TARGET_DIR: ${{ matrix.cargo_target_dir }}
