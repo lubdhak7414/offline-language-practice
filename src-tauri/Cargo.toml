@@ -68,7 +68,7 @@ piper-rs = "0.2.0"
 espeak-rs = { version = "=0.2.0", default-features = false }
 
 # Subsystem 3: cognitive scheduler (FSRS-6, 21 params; Rayon via fsrs)
-fsrs = "6.6.2"
+fsrs = "7.0.0"
 
 # Subsystem 4: local grammar (offline, deterministic)
 harper-core = "=0.62.0"
